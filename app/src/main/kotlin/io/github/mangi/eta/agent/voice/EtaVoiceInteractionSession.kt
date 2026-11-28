@@ -1,5 +1,9 @@
 package io.github.mangi.eta.agent.voice
 
+import androidx.core.content.ContextCompat
+
+import io.github.mangi.eta.core.getParcelableArrayListCompat
+
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -30,10 +34,10 @@ internal class EtaVoiceInteractionSession(context: Context) : VoiceInteractionSe
     override fun onCreate() {
         super.onCreate()
         setUiEnabled(false)
-        context.registerReceiver(
+        ContextCompat.registerReceiver(context,
             controlReceiver,
             IntentFilter(ACTION_HIDE_FOR_FOREGROUND_OPERATION),
-            Context.RECEIVER_NOT_EXPORTED,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 
@@ -44,7 +48,7 @@ internal class EtaVoiceInteractionSession(context: Context) : VoiceInteractionSe
         shown = false
         screenContext = EtaAssistantScreenContexts.begin(
             showFlags,
-            args?.getParcelableArrayList(KEY_FOREGROUND_ACTIVITIES, ComponentName::class.java).orEmpty(),
+            args?.getParcelableArrayListCompat(KEY_FOREGROUND_ACTIVITIES, ComponentName::class.java).orEmpty(),
         )
     }
 

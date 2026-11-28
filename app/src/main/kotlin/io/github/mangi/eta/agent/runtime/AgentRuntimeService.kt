@@ -22,8 +22,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.View
-import android.window.OnBackInvokedDispatcher
-import android.window.OnBackInvokedCallback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -111,7 +109,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     private var glowParams: WindowManager.LayoutParams? = null
     private var capsuleParams: WindowManager.LayoutParams? = null
     private var resultCardParams: WindowManager.LayoutParams? = null
-    private var resultCardBack: Pair<OnBackInvokedDispatcher, OnBackInvokedCallback>? = null
+    private var resultCardBack: java.io.Closeable? = null
 
     /** 窗口只投影当前手机控制者；各运行的状态保留在自己的记录中。 */
     private val state = mutableStateOf(AgentOverlayState.Initial)
@@ -1237,20 +1235,14 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
 
     private fun registerResultCardBack(view: View) {
         unregisterResultCardBack()
-        val dispatcher = view.findOnBackInvokedDispatcher() ?: run {
-            AndroidAgentLogger.warn("Agent runtime result card back dispatcher unavailable")
-            return
-        }
         val resultRun = displayedRun
-        val callback = OnBackInvokedCallback { dismissResult(resultRun) }
-        dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-        resultCardBack = dispatcher to callback
+        resultCardBack = io.github.mangi.eta.core.OverlayBackHandler.register(view) { dismissResult(resultRun) }
     }
 
     private fun unregisterResultCardBack() {
-        val (dispatcher, callback) = resultCardBack ?: return
+        val registration = resultCardBack ?: return
         resultCardBack = null
-        runCatching { dispatcher.unregisterOnBackInvokedCallback(callback) }
+        runCatching { registration.close() }
     }
 
     private fun createOverlayComposeView(content: @Composable () -> Unit): ComposeView =

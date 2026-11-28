@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.voice
 
+import androidx.core.content.ContextCompat
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -38,10 +40,10 @@ internal class SpeechAudioLease(
         current?.interrupt?.invoke()
         current = this
         try {
-            context.registerReceiver(receiver, IntentFilter().apply {
+            ContextCompat.registerReceiver(context, receiver, IntentFilter().apply {
                 addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
                 if (interruptOnScreenOff) addAction(Intent.ACTION_SCREEN_OFF)
-            }, Context.RECEIVER_NOT_EXPORTED)
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
             registered = true
             if (playback) requestPlaybackFocus(beforeFocus)
         } catch (error: RuntimeException) {

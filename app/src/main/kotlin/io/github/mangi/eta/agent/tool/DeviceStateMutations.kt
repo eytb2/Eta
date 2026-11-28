@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.tool
 
+import io.github.mangi.eta.core.getApplicationInfoCompat
+
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -117,7 +119,7 @@ internal class DeviceStateMutations(
     }
 
     private fun readApplicationState(packageName: String, action: String): Boolean? = try {
-        val info = context.packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0L))
+        val info = context.packageManager.getApplicationInfoCompat(packageName, 0)
         if (action == "force_stop") info.flags and ApplicationInfo.FLAG_STOPPED != 0 else info.enabled
     } catch (_: PackageManager.NameNotFoundException) {
         null

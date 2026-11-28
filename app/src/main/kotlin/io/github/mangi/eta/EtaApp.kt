@@ -44,6 +44,15 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         fun onServiceStateChanged(service: XposedService?)
     }
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(io.github.mangi.eta.data.repository.LanguageSettingsRepository.wrapLegacyContext(base))
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        io.github.mangi.eta.data.repository.LanguageSettingsRepository.applyLegacyLocale(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         Prefs.initLocal(this)

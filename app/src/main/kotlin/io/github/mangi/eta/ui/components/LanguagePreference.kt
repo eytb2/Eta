@@ -31,6 +31,7 @@ internal fun LanguagePreference(
     startAction: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val activity = androidx.activity.compose.LocalActivity.current
     val configuration = LocalConfiguration.current
     val repository = remember(context.applicationContext) {
         LanguageSettingsRepository(context.applicationContext)
@@ -53,12 +54,13 @@ internal fun LanguagePreference(
     val labels = listOf(stringResource(R.string.settings_language_system)) +
         locales.map { it.getDisplayName(it) }
     val selectedIndex = selectedLocale?.let { selected ->
-        locales.indexOfFirst { LocaleList.matchesLanguageAndScript(it, selected) } + 1
+        locales.indexOfFirst { androidx.core.os.LocaleListCompat.matchesLanguageAndScript(it, selected) } + 1
     } ?: 0
     val onSelect: (Int) -> Unit = { index ->
         if (index in labels.indices) {
             repository.selectLocale(if (index == 0) null else locales[index - 1])
             selectedLocale = repository.selectedLocale()
+            if (android.os.Build.VERSION.SDK_INT < 33) activity?.recreate()
         }
     }
 

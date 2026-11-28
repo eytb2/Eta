@@ -20,9 +20,11 @@ Unlike third-party Android agents that stop at accessibility screen tapping or g
 
 Eta implements its own Agent Runtime and Agent Loop to coordinate model requests, tool execution, and feedback, with Skills and MCP available for extensions. You can supply your own model-provider **API key (BYOK)** or sign in with a **Codex (ChatGPT) or Grok subscription**; you choose the model and provider.
 
-Requires **Android 13 or later on ARM64 devices**. The app works across phone brands, and core features do not require root. Root and LSPosed unlock deeper personal context, first-party app interfaces, and assistant integration where permissions and ROM compatibility allow.
+Requires **Android 12 or later on ARM64 devices**. The app works across phone brands, and core features do not require root. Root and LSPosed unlock deeper personal context, first-party app interfaces, and assistant integration where permissions and ROM compatibility allow.
 
 [Download APK](https://github.com/Mangi-11/Eta/releases) · [Getting started](#getting-started) · [Why I built Eta](#why-i-built-eta)
+
+> The `compat/android-12` branch targets Android 12/12L. Newer graphics effects use compatible fallbacks; see [compatibility notes](docs/ANDROID12_COMPATIBILITY.md).
 
 ## See it in action
 
@@ -120,7 +122,7 @@ System tools, sensitive reads, sensitive actions, terminal and file access, brow
 2. Enable the tools and permissions you need. GUI control requires Eta's accessibility service. Calendar read/write, notification access, and usage access are granted separately; location tools require **Allow all the time**. The tools page shows what is available on your device.
 3. Start a conversation. For Linux, install a distribution, base tools, and any development tools you need under **Linux tool environment**. For assistant integration, see [System assistant entry points](#system-assistant-entry-points).
 
-- **Unrooted devices:** Android 13+ on ARM64 supports chat, web search and browsing, memory, Skills, MCP, the ordinary terminal, and a private workspace. Calendar read/write, GUI control, and notification/location/usage access need their respective permissions.
+- **Unrooted devices:** Android 12+ on ARM64 supports chat, web search and browsing, memory, Skills, MCP, the ordinary terminal, and a private workspace. Calendar read/write, GUI control, and notification/location/usage access need their respective permissions.
 - **Rooted devices:** gain access to background virtual-display execution, protected system settings and toggles, app management, privileged files, deep system and OEM personal-data searches, native first-party app operations (alarms, notes, etc.), root shells, and chroot.
 - **LSPosed with a compatible ROM:** adds background virtual-display execution, OEM assistant integration, system shortcuts, the in-process Xiaobu Memory query bridge, and Google feature enablement. Some features also require root.
 

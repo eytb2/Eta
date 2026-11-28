@@ -31,6 +31,10 @@ class MainActivity : ComponentActivity() {
     private var launchRequests by mutableStateOf(MainActivityLaunchRequests())
     private var appliedPredictiveBackEnabled = true
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(io.github.mangi.eta.data.repository.LanguageSettingsRepository.wrapLegacyContext(base))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidAgentLogger.info("Agent UI created: task=$taskId restored=${savedInstanceState != null}")

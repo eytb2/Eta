@@ -1,5 +1,7 @@
 package io.github.mangi.eta.hook.colordirect
 
+import io.github.mangi.eta.core.getParcelableExtraCompat
+
 import io.github.mangi.eta.core.HookSupport
 import io.github.mangi.eta.core.DexKitTargets
 import io.github.mangi.eta.core.HookInstallation
@@ -162,7 +164,7 @@ internal object ColorDirectHooks {
         if (startInfoClass != null && Parcelable::class.java.isAssignableFrom(startInfoClass)) {
             @Suppress("UNCHECKED_CAST")
             val typedStartInfoClass = startInfoClass as Class<Parcelable>
-            intent.getParcelableExtra(
+            intent.getParcelableExtraCompat(
                 ModuleConfig.COLOR_DIRECT_EXTRA_START_INFO,
                 typedStartInfoClass
             )?.let { return it }

@@ -1,5 +1,7 @@
 package io.github.mangi.eta.hook.xiaoai
 
+import io.github.mangi.eta.core.getPackageInfoCompat
+
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -156,9 +158,9 @@ internal object XiaoAiHooks {
 
     private fun packageVersionCode(context: Context): Long =
         runCatching {
-            context.packageManager.getPackageInfo(
+            context.packageManager.getPackageInfoCompat(
                 context.packageName,
-                PackageManager.PackageInfoFlags.of(0L),
+                0,
             ).longVersionCode
         }.getOrDefault(-1L)
 

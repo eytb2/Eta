@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.runtime
 
+import io.github.mangi.eta.core.getParcelableCompat
+
 import android.os.Binder
 import android.os.Message
 import android.os.Messenger
@@ -37,7 +39,7 @@ internal object AgentWireText {
     fun hasDescriptor(bundle: Bundle, key: String): Boolean = bundle.containsKey(key + FD_SUFFIX)
 
     fun read(bundle: Bundle, key: String): String? {
-        val descriptor = bundle.getParcelable(key + FD_SUFFIX, ParcelFileDescriptor::class.java)
+        val descriptor = bundle.getParcelableCompat(key + FD_SUFFIX, ParcelFileDescriptor::class.java)
             ?: return bundle.getString(key)
         bundle.remove(key + FD_SUFFIX)
         return ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
@@ -67,7 +69,7 @@ internal object AgentWireText {
                 val copy = Bundle(original)
                 localCopy = copy
                 original.keySet().filter { it.endsWith(FD_SUFFIX) }.forEach { key ->
-                    copy.putParcelable(key, original.getParcelable(key, ParcelFileDescriptor::class.java)!!.dup())
+                    copy.putParcelable(key, original.getParcelableCompat(key, ParcelFileDescriptor::class.java)!!.dup())
                 }
                 message.data = copy
             }
@@ -81,7 +83,7 @@ internal object AgentWireText {
 
     fun close(bundle: Bundle) {
         bundle.keySet().filter { it.endsWith(FD_SUFFIX) }.forEach { key ->
-            bundle.getParcelable(key, ParcelFileDescriptor::class.java)?.close()
+            bundle.getParcelableCompat(key, ParcelFileDescriptor::class.java)?.close()
             bundle.remove(key)
         }
     }

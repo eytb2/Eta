@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.runtime
 
+import io.github.mangi.eta.core.getParcelableArrayListCompat
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Parcel
@@ -26,7 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33, 36])
+@Config(sdk = [31, 32, 33, 36])
 class AgentRuntimeWireTest {
     @Test
     fun searchSuggestionsCapabilityIsOptionalAndHtmlIsNeverDurable() {
@@ -168,7 +170,7 @@ class AgentRuntimeWireTest {
                 assertEquals(mime, restored.mimeType)
                 assertTrue(restored.preserveOriginal)
                 assertArrayEquals(original, Base64.decode(restored.reference.substringAfter("base64,"), Base64.DEFAULT))
-                inline.getParcelableArrayList("images", android.os.Bundle::class.java)!!.single().remove("preserve_original")
+                inline.getParcelableArrayListCompat("images", android.os.Bundle::class.java)!!.single().remove("preserve_original")
                 assertFalse(AgentRuntimeWire.runRequestFromBundle(inline).images.single().preserveOriginal)
             }
         } finally { bitmap.recycle() }

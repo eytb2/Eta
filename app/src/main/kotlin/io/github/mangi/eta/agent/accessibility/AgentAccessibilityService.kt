@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.accessibility
 
+import io.github.mangi.eta.core.uniqueIdCompat
+
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.ClipData
@@ -421,7 +423,7 @@ class AgentAccessibilityService : AccessibilityService() {
 
     private fun resolveScrollSignal(event: AccessibilityEvent): ScrollSignal? {
         val source = try {
-            event.getSource(0)
+            if (Build.VERSION.SDK_INT >= 33) event.getSource(0) else event.source
         } catch (error: RuntimeException) {
             AndroidAgentLogger.warnThrottled("scroll_event_source") {
                 "Agent accessibility action=resolve_scroll_event " +
@@ -441,7 +443,7 @@ class AgentAccessibilityService : AccessibilityService() {
             maxScrollY = event.maxScrollY,
             fromIndex = event.fromIndex,
             toIndex = event.toIndex,
-            sourceUniqueId = source.uniqueId.orEmpty(),
+            sourceUniqueId = source.uniqueIdCompat.orEmpty(),
             sourceViewId = source.viewIdResourceName.orEmpty(),
             sourceClassName = source.className?.toString().orEmpty(),
             sourceBounds = source.bounds(),
@@ -970,7 +972,7 @@ class AgentAccessibilityService : AccessibilityService() {
         val originalClip = runCatching { clipboard.primaryClip }.getOrNull()
         val temporaryLabel = "$CLIP_LABEL:${CLIP_IDS.incrementAndGet()}"
         val temporaryClip = ClipData.newPlainText(temporaryLabel, text).apply {
-            description.extras = PersistableBundle().apply {
+            if (Build.VERSION.SDK_INT >= 33) description.extras = PersistableBundle().apply {
                 putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
             }
         }
@@ -1726,7 +1728,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 if (!node.isVisibleToUser) return
                 val bounds = node.bounds()
                 val key = buildString {
-                    append(node.uniqueId.orEmpty())
+                    append(node.uniqueIdCompat.orEmpty())
                     append('|')
                     append(node.className?.toString().orEmpty())
                     append('|')
@@ -1737,7 +1739,7 @@ class AgentAccessibilityService : AccessibilityService() {
                     append(node.contentDescription?.toString().orEmpty().take(80))
                 }
                 if (
-                    node.uniqueId?.isNotBlank() == true ||
+                    node.uniqueIdCompat?.isNotBlank() == true ||
                     node.viewIdResourceName?.isNotBlank() == true ||
                     node.text?.isNotBlank() == true ||
                     node.contentDescription?.isNotBlank() == true
@@ -1970,7 +1972,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 out += IndexedNode(
                     index = out.size,
                     node = node,
-                    uniqueId = node.uniqueId.orEmpty(),
+                    uniqueId = node.uniqueIdCompat.orEmpty(),
                     windowId = node.windowId,
                     text = text,
                     desc = desc,
@@ -2481,7 +2483,7 @@ class AgentAccessibilityService : AccessibilityService() {
 
         private fun AccessibilityNodeInfo.toIdentity(): AccessibilityNodeIdentity =
             AccessibilityNodeIdentity(
-                uniqueId = uniqueId.orEmpty(),
+                uniqueId = uniqueIdCompat.orEmpty(),
                 windowId = windowId,
                 packageName = packageName?.toString().orEmpty(),
                 className = className?.toString().orEmpty(),
@@ -2521,7 +2523,7 @@ class AgentAccessibilityService : AccessibilityService() {
             if (!runCatching { node.refresh() }.getOrDefault(false)) return null
             if (!node.isVisibleToUser || !node.isEnabled) return null
             val refreshedIdentity = AccessibilityNodeIdentity(
-                uniqueId = node.uniqueId.orEmpty(),
+                uniqueId = node.uniqueIdCompat.orEmpty(),
                 windowId = node.windowId,
                 packageName = node.packageName?.toString().orEmpty(),
                 className = node.className?.toString().orEmpty(),
@@ -2545,7 +2547,7 @@ class AgentAccessibilityService : AccessibilityService() {
             fun capture(node: AccessibilityNodeInfo): NodeActionTarget = NodeActionTarget(
                 node = node,
                 identity = AccessibilityNodeIdentity(
-                    uniqueId = node.uniqueId.orEmpty(),
+                    uniqueId = node.uniqueIdCompat.orEmpty(),
                     windowId = node.windowId,
                     packageName = node.packageName?.toString().orEmpty(),
                     className = node.className?.toString().orEmpty(),
@@ -2620,7 +2622,7 @@ class AgentAccessibilityService : AccessibilityService() {
     ) {
         companion object {
             fun from(node: AccessibilityNodeInfo): ScrollTargetIdentity = ScrollTargetIdentity(
-                uniqueId = node.uniqueId.orEmpty(),
+                uniqueId = node.uniqueIdCompat.orEmpty(),
                 viewId = node.viewIdResourceName.orEmpty(),
                 className = node.className?.toString().orEmpty(),
                 bounds = Rect().also(node::getBoundsInScreen),

@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.tool
 
+import io.github.mangi.eta.core.getApplicationInfoCompat
+
 import android.app.AppOpsManager
 import android.app.KeyguardManager
 import android.app.NotificationManager
@@ -145,7 +147,7 @@ internal class AgentPersonalContextTools(private val context: Context) {
     }
 
     private fun appName(packageName: String): String = runCatching {
-        val info = context.packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+        val info = context.packageManager.getApplicationInfoCompat(packageName, 0)
         context.packageManager.getApplicationLabel(info).toString()
     }.getOrDefault(packageName)
 

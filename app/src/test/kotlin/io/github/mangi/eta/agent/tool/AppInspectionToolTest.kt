@@ -16,7 +16,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [31, 32, 36])
 class AppInspectionToolTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 

@@ -26,8 +26,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -127,8 +125,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
     private var windowParams: WindowManager.LayoutParams? = null
     private var detachingWindowView: View? = null
     private val windowDetachCallbacks = mutableListOf<(Boolean) -> Unit>()
-    private var backInvokedDispatcher: OnBackInvokedDispatcher? = null
-    private var backInvokedCallback: OnBackInvokedCallback? = null
+    private var backRegistration: java.io.Closeable? = null
     private var runJob: Job? = null
     private var dismissalJob: Job? = null
     private var activeRunId: String? = null
@@ -427,28 +424,13 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
 
     private fun registerSystemBackCallback(view: View) {
         unregisterSystemBackCallback()
-        val dispatcher = view.findOnBackInvokedDispatcher()
-        if (dispatcher == null) {
-            AndroidAgentLogger.warn("Eta assistant overlay back dispatcher unavailable")
-            return
-        }
-        val callback = OnBackInvokedCallback(::dismissAndStop)
-        dispatcher.registerOnBackInvokedCallback(
-            OnBackInvokedDispatcher.PRIORITY_OVERLAY,
-            callback,
-        )
-        backInvokedDispatcher = dispatcher
-        backInvokedCallback = callback
+        backRegistration = io.github.mangi.eta.core.OverlayBackHandler.register(view, ::dismissAndStop)
     }
 
     private fun unregisterSystemBackCallback() {
-        val dispatcher = backInvokedDispatcher
-        val callback = backInvokedCallback
-        backInvokedDispatcher = null
-        backInvokedCallback = null
-        if (dispatcher != null && callback != null) {
-            dispatcher.unregisterOnBackInvokedCallback(callback)
-        }
+        val registration = backRegistration
+        backRegistration = null
+        runCatching { registration?.close() }
     }
 
     private fun showKeyboard() {

@@ -1,5 +1,7 @@
 package io.github.mangi.eta.systemizer
 
+import io.github.mangi.eta.core.getApplicationInfoCompat
+
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -136,9 +138,9 @@ internal class GoogleAppSystemizerInstaller(
 
     private fun findGoogleAppInfo(): ApplicationInfo? =
         runCatching {
-            context.packageManager.getApplicationInfo(
+            context.packageManager.getApplicationInfoCompat(
                 GOOGLE_PACKAGE,
-                PackageManager.ApplicationInfoFlags.of(0),
+                0,
             )
         }.getOrNull()
 

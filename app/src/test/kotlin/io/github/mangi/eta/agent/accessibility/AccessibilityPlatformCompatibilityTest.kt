@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], application = Application::class)
+@Config(sdk = [31, 32, 33], application = Application::class)
 class AccessibilityPlatformCompatibilityTest {
     @Test
     fun android13KeepsNodeObservationAndReportsUnavailableScreenshot() {

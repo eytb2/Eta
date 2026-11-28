@@ -43,6 +43,10 @@ internal fun EtaAssistantWave(
     level: () -> Float,
     modifier: Modifier = Modifier,
 ) {
+    if (android.os.Build.VERSION.SDK_INT < 33) {
+        EtaLegacyAssistantWave(active, level, modifier)
+        return
+    }
     val context = LocalContext.current
     val currentLevel by rememberUpdatedState(level)
     val effect by produceState<EtaWaveEffect?>(null) {
@@ -121,7 +125,44 @@ internal fun EtaAssistantWave(
     }
 }
 
+/** Canvas fallback keeps voice feedback available without loading RuntimeShader on API 31/32. */
+@Composable
+private fun EtaLegacyAssistantWave(active: Boolean, level: () -> Float, modifier: Modifier) {
+    val currentLevel by rememberUpdatedState(level)
+    var phase by remember { mutableFloatStateOf(0f) }
+    val alpha by animateFloatAsState(if (active) 1f else 0f, tween(250), label = "legacy_wave_alpha")
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        var start = 0L
+        while (isActive) withFrameNanos { now ->
+            if (start == 0L) start = now
+            phase = (now - start) / 1_000_000_000f
+        }
+    }
+    Canvas(modifier.fillMaxWidth().height(72.dp).graphicsLayer { this.alpha = alpha }) {
+        if (alpha <= .005f) return@Canvas
+        val volume = currentLevel().coerceIn(0f, 1f)
+        val colors = listOf(androidx.compose.ui.graphics.Color(0xFF52B9FF),
+            androidx.compose.ui.graphics.Color(0xFF9A78FF), androidx.compose.ui.graphics.Color(0xFFF19AC3))
+        colors.forEachIndexed { index, color ->
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, size.height)
+                for (step in 0..64) {
+                    val fraction = step / 64f
+                    val envelope = kotlin.math.sin(fraction * kotlin.math.PI).toFloat()
+                    val amplitude = size.height * (.10f + volume * .38f) * envelope
+                    val wave = kotlin.math.sin(fraction * 2 * kotlin.math.PI + phase * 2.5 + index * 1.7).toFloat()
+                    lineTo(fraction * size.width, size.height * .78f - amplitude * (1f + wave * .5f))
+                }
+                lineTo(size.width, size.height); close()
+            }
+            drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = .55f), color.copy(alpha = .05f))))
+        }
+    }
+}
+
 /** 只播放打包资源中的数值轨道，不执行资源里的脚本。 */
+@androidx.annotation.RequiresApi(33)
 internal class EtaWaveEffect(context: Context) {
     private val data = context.assets.open("assistant/wave.json").bufferedReader().use { JSONObject(it.readText()) }
     private val shader = RuntimeShader(context.assets.open("assistant/wave.agsl").bufferedReader().use { it.readText() })

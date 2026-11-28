@@ -37,11 +37,11 @@ android {
 
     defaultConfig {
         applicationId = "io.github.mangi.eta"
-        minSdk = 33
+        minSdk = 31
         targetSdk = 37
         // versionCode 规则：yyyyMMdd + 两位当日序号（01 起），发版时随 versionName 一起手动递增。
-        versionCode = 2026112801
-        versionName = "3.5.0"
+        versionCode = 2026112802
+        versionName = "3.5.1-android12"
 
         ndk {
             // 同时过滤本地与依赖 AAR 的原生库，确保 APK 仅包含 ARM64。
@@ -121,6 +121,10 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = false
+        // Reproducible SDK compatibility check, without unrelated UI/style detectors.
+        if (providers.gradleProperty("etaApiCompatibilityCheck").orNull == "true") {
+            checkOnly += setOf("NewApi", "InlinedApi")
+        }
         // versionCode 采用日期编码，已发布值只能递增；上限 2100000000 足够覆盖到 2099 年。
         disable += "HighAppVersionCode"
     }
@@ -143,11 +147,11 @@ android {
                 "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 "--enable-native-access=ALL-UNNAMED",
             )
-            // 让测试 JVM Worker 也能通过宿主机代理下载 Robolectric 所需依赖
-            it.systemProperty("http.proxyHost", "127.0.0.1")
-            it.systemProperty("http.proxyPort", "7897")
-            it.systemProperty("https.proxyHost", "127.0.0.1")
-            it.systemProperty("https.proxyPort", "7897")
+            // Forward an explicitly configured Gradle proxy; CI must not require a localhost proxy.
+            val testTask = it
+            listOf("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort", "http.nonProxyHosts").forEach { key ->
+                System.getProperty(key)?.takeIf(String::isNotBlank)?.let { value -> testTask.systemProperty(key, value) }
+            }
             // sun.jnu.encoding 由启动时的系统 locale 决定，无法用 -D 覆盖；构建容器默认是
             // POSIX locale，会把进程参数与文件名里的非 ASCII 字符编码成 '?'。这里显式给测试
             // Worker 一个 UTF-8 locale，保证中文命令与中文文件名的用例不被环境破坏。

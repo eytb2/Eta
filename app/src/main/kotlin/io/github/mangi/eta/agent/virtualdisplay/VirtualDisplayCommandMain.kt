@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.virtualdisplay
 
+import io.github.mangi.eta.core.getParcelableCompat
+
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
@@ -334,7 +336,7 @@ internal object VirtualDisplayCommandMain {
                 extras,
             ) as? Bundle ?: return null
             reply.classLoader = Surface::class.java.classLoader
-            reply.getParcelable(AccessibilityProtectionProtocol.EXTRA_SURFACE, Surface::class.java)
+            reply.getParcelableCompat(AccessibilityProtectionProtocol.EXTRA_SURFACE, Surface::class.java)
         } finally {
             runCatching {
                 iActivityManager.getMethod(

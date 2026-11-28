@@ -1,5 +1,8 @@
 package io.github.mangi.eta.hook.system
 
+import io.github.mangi.eta.core.getApplicationInfoCompat
+import io.github.mangi.eta.core.getServiceInfoCompat
+
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -118,6 +121,7 @@ internal class AccessibilityServiceEnforcer(
     }
 
     private fun ensureControlChannelRegistered(context: Context) {
+        if (Build.VERSION.SDK_INT < 34) return
         val observer = controlSettingObserver ?: object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
                 schedule(context, "control_setting_changed", delayMs = 0L)
@@ -164,6 +168,7 @@ internal class AccessibilityServiceEnforcer(
     }
 
     private fun ensureActiveObserversRegistered(context: Context) {
+        if (Build.VERSION.SDK_INT < 34) return
         val observer = activeSettingsObserver ?: object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
                 schedule(context, "accessibility_settings_changed")
@@ -736,9 +741,9 @@ internal class AccessibilityServiceEnforcer(
     private fun isExpectedServiceValid(context: Context): Boolean {
         val directBootFlags = directBootFlags()
         val serviceInfo = try {
-            context.packageManager.getServiceInfo(
+            context.packageManager.getServiceInfoCompat(
                 SERVICE_COMPONENT,
-                PackageManager.ComponentInfoFlags.of(directBootFlags.toLong()),
+                directBootFlags,
             )
         } catch (_: PackageManager.NameNotFoundException) {
             return false
@@ -763,9 +768,9 @@ internal class AccessibilityServiceEnforcer(
     ): Boolean {
         val directBootFlags = directBootFlags()
         val applicationInfo = try {
-            context.packageManager.getApplicationInfo(
+            context.packageManager.getApplicationInfoCompat(
                 APP_PACKAGE,
-                PackageManager.ApplicationInfoFlags.of(directBootFlags.toLong()),
+                directBootFlags,
             )
         } catch (_: PackageManager.NameNotFoundException) {
             return false
