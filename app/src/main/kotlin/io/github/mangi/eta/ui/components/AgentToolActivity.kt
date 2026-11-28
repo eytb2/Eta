@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import io.github.mangi.eta.ui.markdown.rememberHighlightedText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -410,9 +411,11 @@ private fun ToolActivityDetail(
         val result = message.resultSummary?.takeIf(String::isNotBlank)
         // 差异卡片已经说明了这次改动，再列一遍结果摘要只会重复占位。
         if (result != null && editDiff == null) {
+            // 结果摘要是命中口径的一部分，展开详情时同样高亮关键字。
+            val resultText = rememberHighlightedText(result)
             SelectionContainer {
                 Text(
-                    text = result,
+                    text = resultText,
                     style = if (message.isTerminalTool()) {
                         MiuixTheme.textStyles.footnote2.copy(fontFamily = EtaMonospace)
                     } else {
@@ -846,7 +849,7 @@ private fun ToolCommandBlock(
         )
         SelectionContainer {
             Text(
-                text = command,
+                text = rememberHighlightedText(command),
                 style = MiuixTheme.textStyles.footnote2.copy(fontFamily = EtaMonospace),
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier

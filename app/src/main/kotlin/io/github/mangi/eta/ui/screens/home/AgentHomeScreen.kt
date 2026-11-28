@@ -16,6 +16,7 @@ import io.github.mangi.eta.ui.components.chatConversationCompositionKey
 import io.github.mangi.eta.ui.model.AgentChatHomeUiState
 import io.github.mangi.eta.ui.model.ConversationHistoryLoadState
 import io.github.mangi.eta.ui.model.AgentHomeAction
+import io.github.mangi.eta.ui.model.FindInConversationState
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 import io.github.mangi.eta.ui.model.roleplayChatUi
 
@@ -36,6 +37,10 @@ internal fun AgentHomeScreen(
     historyLoadState: ConversationHistoryLoadState = ConversationHistoryLoadState.Idle,
     isDrawerOpen: Boolean = false,
     isBranching: Boolean = false,
+    findState: FindInConversationState = FindInConversationState.Idle,
+    pendingScrollTarget: String? = null,
+    onFindRefresh: (String) -> Unit = {},
+    onClearPendingScrollTarget: () -> Unit = {},
     topInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -107,6 +112,14 @@ internal fun AgentHomeScreen(
                     onLoadEarlierMessages = { onAction(AgentHomeAction.LoadEarlierMessages) },
                     onHistoryViewportChanged = { onAction(AgentHomeAction.HistoryViewportChanged(it)) },
                     isDrawerOpen = isDrawerOpen,
+                    findState = findState,
+                    pendingScrollTarget = pendingScrollTarget,
+                    onFindQueryChange = { onAction(AgentHomeAction.FindQueryChanged(it)) },
+                    onFindRefresh = onFindRefresh,
+                    onFindNext = { onAction(AgentHomeAction.FindNextMatch) },
+                    onFindPrevious = { onAction(AgentHomeAction.FindPreviousMatch) },
+                    onFindClose = { onAction(AgentHomeAction.CloseFindInConversation) },
+                    onClearPendingScrollTarget = onClearPendingScrollTarget,
                     modifier = modifier,
                 )
             }

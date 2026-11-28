@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -128,6 +129,11 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import io.github.mangi.eta.ui.markdown.LocalMarkdownHighlightActive
+import io.github.mangi.eta.ui.markdown.LocalMarkdownHighlightColors
+import io.github.mangi.eta.ui.markdown.LocalMarkdownHighlightQuery
+import io.github.mangi.eta.ui.markdown.MarkdownHighlightColors
+import io.github.mangi.eta.ui.model.FindInConversationState
 
 /**
  * 聊天主体：消息流 + 底部输入框。
@@ -184,6 +190,14 @@ internal fun AgentChatBody(
     onHistoryViewportChanged: (Boolean) -> Unit = {},
     isDrawerOpen: Boolean = false,
     topInset: Dp = 0.dp,
+    findState: FindInConversationState = FindInConversationState.Idle,
+    pendingScrollTarget: String? = null,
+    onFindQueryChange: (String) -> Unit = {},
+    onFindRefresh: (String) -> Unit = {},
+    onFindNext: () -> Unit = {},
+    onFindPrevious: () -> Unit = {},
+    onFindClose: () -> Unit = {},
+    onClearPendingScrollTarget: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberLazyListState(initialFirstVisibleItemIndex = messages.size + if (hasEarlierMessages) 1 else 0)
@@ -308,6 +322,14 @@ internal fun AgentChatBody(
             onLoadEarlierMessages = onLoadEarlierMessages,
             onHistoryViewportChanged = onHistoryViewportChanged,
             topInset = topInset,
+            findState = findState,
+            pendingScrollTarget = pendingScrollTarget,
+            onFindQueryChange = onFindQueryChange,
+            onFindRefresh = onFindRefresh,
+            onFindNext = onFindNext,
+            onFindPrevious = onFindPrevious,
+            onFindClose = onFindClose,
+            onClearPendingScrollTarget = onClearPendingScrollTarget,
             modifier = modifier,
         )
     }
@@ -368,6 +390,14 @@ private fun AgentChatScaffold(
     onLoadEarlierMessages: () -> Unit,
     onHistoryViewportChanged: (Boolean) -> Unit,
     topInset: Dp,
+    findState: FindInConversationState = FindInConversationState.Idle,
+    pendingScrollTarget: String? = null,
+    onFindQueryChange: (String) -> Unit = {},
+    onFindRefresh: (String) -> Unit = {},
+    onFindNext: () -> Unit = {},
+    onFindPrevious: () -> Unit = {},
+    onFindClose: () -> Unit = {},
+    onClearPendingScrollTarget: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -449,6 +479,14 @@ private fun AgentChatScaffold(
                 historyLoadState = historyLoadState,
                 onLoadEarlierMessages = onLoadEarlierMessages,
                 onHistoryViewportChanged = onHistoryViewportChanged,
+                findState = findState,
+                pendingScrollTarget = pendingScrollTarget,
+                onFindQueryChange = onFindQueryChange,
+                onFindRefresh = onFindRefresh,
+                onFindNext = onFindNext,
+                onFindPrevious = onFindPrevious,
+                onFindClose = onFindClose,
+                onClearPendingScrollTarget = onClearPendingScrollTarget,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -484,12 +522,26 @@ internal fun AgentConversationMessages(
     historyLoadState: ConversationHistoryLoadState = ConversationHistoryLoadState.Idle,
     onLoadEarlierMessages: () -> Unit = {},
     onHistoryViewportChanged: (Boolean) -> Unit = {},
+    findState: FindInConversationState = FindInConversationState.Idle,
+    pendingScrollTarget: String? = null,
+    onFindQueryChange: (String) -> Unit = {},
+    onFindRefresh: (String) -> Unit = {},
+    onFindNext: () -> Unit = {},
+    onFindPrevious: () -> Unit = {},
+    onFindClose: () -> Unit = {},
+    onClearPendingScrollTarget: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 上一版条目只作复用比对，不参与组合观察。
     val previousTimelineEntries = remember { arrayOf(emptyList<AgentTimelineEntry>()) }
     val timelineEntries = remember(visibleMessages) {
         visibleMessages.toTimelineEntries(previous = previousTimelineEntries[0])
+    }
+
+    // 已加载消息窗口变化（翻页、编辑、流式追加）后重算查找命中序列，
+    // 保证计数与跳转目标始终对应可见消息。
+    LaunchedEffect(visibleMessages) {
+        if (findState.query.trim().isNotEmpty()) onFindRefresh(findState.query.trim())
     }
     SideEffect { previousTimelineEntries[0] = timelineEntries }
     val activeWorkProcessKey = if (isStreaming) {
@@ -742,8 +794,49 @@ internal fun AgentConversationMessages(
         }
     }
 
+    // ── 会话内查找：高亮与滚动定位 ────────────────────────────────────────
+    // 跳转目标消息内的命中用强调色，其余命中用弱底色；上下跳转即移动这个标记。
+    val activeHighlightMessageId = findState.activeLocation?.messageId
+    val findQuery = findState.query.trim()
+    val isDarkForHighlight = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val highlightAccent = MiuixTheme.colorScheme.primary
+    val highlightColors = remember(isDarkForHighlight, highlightAccent) {
+        MarkdownHighlightColors(
+            background = highlightAccent.copy(alpha = if (isDarkForHighlight) 0.30f else 0.18f),
+            activeBackground = if (isDarkForHighlight) Color(0xFFFFB300) else Color(0xFFFFA000),
+            activeText = Color.Black,
+        )
+    }
+
+    // 跳转目标出现在已渲染条目后滚动定位；目标在未加载分页时保留，翻页完成后重试。
+    LaunchedEffect(pendingScrollTarget, timelineEntries, hasEarlierMessages) {
+        val target = pendingScrollTarget ?: return@LaunchedEffect
+        val entryIndex = timelineEntries.indexOfFirst { entry ->
+            when (entry) {
+                is AgentTimelineEntry.Message -> entry.message.id == target
+                is AgentTimelineEntry.WorkProcess -> entry.messages.any { it.id == target }
+            }
+        }
+        if (entryIndex < 0) {
+            if (hasEarlierMessages) {
+                // 命中消息还在更早的分页里：自动上翻，翻页完成后本 Effect 会因
+                // timelineEntries 变化重跑并继续定位，直到找到或翻到最早一页。
+                onLoadEarlierMessages()
+            } else {
+                onClearPendingScrollTarget()
+            }
+            return@LaunchedEffect
+        }
+        scrollState.animateScrollToItem(entryIndex + if (hasEarlierMessages) 1 else 0)
+        onClearPendingScrollTarget()
+    }
+
     // 滚动层保持整屏，输入器作为后绘制浮层；输入器高度进入列表的
     // afterContentPadding，确保跟到底部时最后一行停在输入器上方。
+    CompositionLocalProvider(
+        LocalMarkdownHighlightQuery provides findQuery,
+        LocalMarkdownHighlightColors provides highlightColors.takeIf { findQuery.isNotEmpty() },
+    ) {
     Box(modifier = modifier.clipToBounds()) {
         LazyColumn(
             state = scrollState,
@@ -780,6 +873,14 @@ internal fun AgentConversationMessages(
                     // 状态中裁掉的旧消息继续绘制，并与同位置的新流式消息短暂重叠。
                     fadeOutSpec = null,
                 )
+                val entryIsActiveTarget = when (entry) {
+                    is AgentTimelineEntry.Message -> entry.message.id == activeHighlightMessageId
+                    is AgentTimelineEntry.WorkProcess ->
+                        entry.messages.any { it.id == activeHighlightMessageId }
+                }
+                CompositionLocalProvider(
+                    LocalMarkdownHighlightActive provides entryIsActiveTarget,
+                ) {
                 when (entry) {
                     is AgentTimelineEntry.Message -> {
                         val message = entry.message
@@ -836,6 +937,7 @@ internal fun AgentConversationMessages(
                             modifier = itemModifier,
                         )
                     }
+                }
                 }
             }
             item(key = ChatBottomSentinelKey) {
@@ -907,6 +1009,26 @@ internal fun AgentConversationMessages(
                 )
             }
         }
+
+        // 查找浮条贴顶悬浮，随键盘抬升，不遮挡底部输入器。
+        AnimatedVisibility(
+            visible = findState.visible,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topInset + 6.dp),
+            enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { -it },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it },
+        ) {
+            ChatFindBar(
+                state = findState,
+                hasEarlierMessages = hasEarlierMessages,
+                onQueryChange = onFindQueryChange,
+                onNext = onFindNext,
+                onPrevious = onFindPrevious,
+                onClose = onFindClose,
+            )
+        }
+    }
     }
 }
 

@@ -233,6 +233,14 @@
   <string name="conversation_search_hint">Search conversations</string>
   <string name="conversation_empty">No conversations yet</string>
   <string name="conversation_no_results">No matching conversations</string>
+    <string name="chat_find_hint">Find in conversation</string>
+    <string name="chat_find_no_results">No results</string>
+    <string name="chat_find_count">%1$d/%2$d</string>
+    <string name="chat_find_previous">Previous match</string>
+    <string name="chat_find_next">Next match</string>
+    <string name="chat_find_close">Close find</string>
+    <string name="chat_find_earlier_unloaded">Earlier messages not loaded; pull up to search more</string>
+    <string name="action_find_in_conversation">Find in conversation</string>
   <string name="conversation_rename_title">Rename conversation</string>
   <string name="conversation_rename_hint">Conversation name</string>
   <string name="conversation_delete_title">Delete conversation?</string>

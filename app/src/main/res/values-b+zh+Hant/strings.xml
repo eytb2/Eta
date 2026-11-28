@@ -233,6 +233,14 @@
   <string name="conversation_search_hint">搜尋對話</string>
   <string name="conversation_empty">尚無對話</string>
   <string name="conversation_no_results">找不到相符的對話</string>
+    <string name="chat_find_hint">在對話中尋找</string>
+    <string name="chat_find_no_results">無結果</string>
+    <string name="chat_find_count">%1$d/%2$d</string>
+    <string name="chat_find_previous">上一處</string>
+    <string name="chat_find_next">下一處</string>
+    <string name="chat_find_close">關閉尋找</string>
+    <string name="chat_find_earlier_unloaded">更早的訊息尚未載入，上滑可繼續尋找</string>
+    <string name="action_find_in_conversation">在對話中尋找</string>
   <string name="conversation_rename_title">重新命名對話</string>
   <string name="conversation_rename_hint">對話名稱</string>
   <string name="conversation_delete_title">要刪除對話嗎？</string>

@@ -228,20 +228,30 @@ private fun MarkdownText(
     softWrap: Boolean = true,
 ) {
     val reveal = scope.reveal
+    val highlightQuery = LocalMarkdownHighlightQuery.current
+    val highlightColors = LocalMarkdownHighlightColors.current
+    val highlightActive = LocalMarkdownHighlightActive.current
+    val text = if (highlightQuery.isNotEmpty() && highlightColors != null) {
+        remember(block.text, highlightQuery, highlightColors, highlightActive) {
+            block.text.applyMarkdownHighlight(highlightQuery, highlightColors, highlightActive)
+        }
+    } else {
+        block.text
+    }
     // 空单元格没有可显现的文字，也不占用显现协调器的 key。
-    if (reveal == null || block.text.isEmpty()) {
-        Text(text = block.text, style = style, softWrap = softWrap, modifier = modifier)
+    if (reveal == null || text.isEmpty()) {
+        Text(text = text, style = style, softWrap = softWrap, modifier = modifier)
         return
     }
     val revealState = rememberSmoothTextRevealState(block.revealKey, reveal)
     // 显现裁剪按字素边界逐帧变化，关闭像素对齐可避免裁剪边缘抖动。
     val animatedStyle = remember(style) { style.copy(textMotion = TextMotion.Animated) }
     Text(
-        text = block.text,
+        text = text,
         style = animatedStyle,
         softWrap = softWrap,
         modifier = modifier.smoothTextReveal(revealState),
-        onTextLayout = { layout -> revealState.onTextLayout(block.text.text, layout) },
+        onTextLayout = { layout -> revealState.onTextLayout(text.text, layout) },
     )
 }
 

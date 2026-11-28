@@ -34,6 +34,13 @@ sealed interface AgentHomeAction {
     data object OpenSettings : AgentHomeAction
     data object OpenBrowser : AgentHomeAction
     data object ExpandRunTrace : AgentHomeAction
+    data object OpenFindInConversation : AgentHomeAction
+    data class FindQueryChanged(val query: String) : AgentHomeAction
+    data object FindNextMatch : AgentHomeAction
+    data object FindPreviousMatch : AgentHomeAction
+    data object CloseFindInConversation : AgentHomeAction
+    /** 从会话搜索结果点击片段进入：打开该会话并定位到指定消息。 */
+    data class OpenConversationAtMatch(val conversationId: String, val messageId: String) : AgentHomeAction
 }
 
 sealed interface PermissionHealthAction {

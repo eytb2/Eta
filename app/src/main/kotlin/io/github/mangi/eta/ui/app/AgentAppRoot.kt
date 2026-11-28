@@ -303,6 +303,14 @@ fun AgentAppRoot(
         conversationPaneOpen = false
     }
 
+    /** 点击搜索结果片段：打开会话并把命中消息滚动进视口。 */
+    fun selectConversationAtMatch(conversationId: String, messageId: String) {
+        focusManager.clearFocus()
+        agentState.openConversationAtMatch(conversationId, messageId)
+        navigator.popToHome()
+        conversationPaneOpen = false
+    }
+
     fun createConversation() {
         focusManager.clearFocus()
         agentState.createConversation()
@@ -337,6 +345,7 @@ fun AgentAppRoot(
             onOpenConversationPane = { conversationPaneOpen = true },
             onDismissConversationPane = { conversationPaneOpen = false },
             onSearchConversations = { query -> agentState.updateSearchQuery(query) },
+            onOpenFind = { agentState.openFindInConversation() },
             onNewConversation = { createConversation() },
             onOpenTerminal = { pushRoute(AppRoute.Terminal) },
             onLaunchKimiWeb = {
@@ -361,6 +370,9 @@ fun AgentAppRoot(
             onRefreshKimiWeb = appViewModel::refreshKimiWeb,
             onOpenBrowser = { openConversationBrowser() },
             onSelectConversation = { conversationId -> selectConversation(conversationId) },
+            onSelectConversationAtMatch = { conversationId, messageId ->
+                selectConversationAtMatch(conversationId, messageId)
+            },
             onConversationTogglePin = { conversation ->
                 agentState.toggleConversationPin(conversation.id)
             },
@@ -503,12 +515,26 @@ fun AgentAppRoot(
                                 AgentHomeAction.OpenSettings -> pushRoute(AppRoute.Settings)
                                 AgentHomeAction.OpenBrowser -> openConversationBrowser()
                                 AgentHomeAction.ExpandRunTrace -> Unit
+                                AgentHomeAction.OpenFindInConversation -> agentState.openFindInConversation()
+                                is AgentHomeAction.FindQueryChanged -> agentState.updateFindQuery(action.query)
+                                AgentHomeAction.FindNextMatch -> agentState.findNextMatch()
+                                AgentHomeAction.FindPreviousMatch -> agentState.findPreviousMatch()
+                                AgentHomeAction.CloseFindInConversation -> agentState.closeFindInConversation()
+                                is AgentHomeAction.OpenConversationAtMatch ->
+                                    agentState.openConversationAtMatch(action.conversationId, action.messageId)
                             }
                         },
                         isLoadingConversation = agentState.isLoadingConversation,
                         conversationLoadFailed = agentState.conversationLoadFailed,
                         historyLoadState = agentState.historyLoadState,
                         isDrawerOpen = conversationPaneOpen,
+                        findState = agentState.findState,
+                        pendingScrollTarget = agentState.pendingScrollTarget,
+                        onFindRefresh = { query ->
+                            // 被动重算：只更新计数，不抢滚动位置
+                            agentState.refreshFindLocations(query, scrollToActive = false)
+                        },
+                        onClearPendingScrollTarget = { agentState.clearPendingScrollTarget() },
                     )
                 }
             }

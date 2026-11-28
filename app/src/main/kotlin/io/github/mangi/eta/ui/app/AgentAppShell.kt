@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
@@ -113,6 +114,7 @@ internal fun AgentAppShell(
     onOpenConversationPane: () -> Unit,
     onDismissConversationPane: () -> Unit,
     onSearchConversations: (String) -> Unit,
+    onOpenFind: () -> Unit = {},
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
@@ -122,6 +124,7 @@ internal fun AgentAppShell(
     onRefreshKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,
     onSelectConversation: (String) -> Unit,
+    onSelectConversationAtMatch: (String, String) -> Unit = { id, _ -> },
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
     onConversationExport: (ConversationSummaryUi) -> Unit,
@@ -202,6 +205,13 @@ internal fun AgentAppShell(
                                 actions = {
                                     if (isHome) {
                                         TopAppBarButtonGroup {
+                                            CouiTopAppBarIconButton(
+                                                icon = Icons.Rounded.Search,
+                                                contentDescription = stringResource(R.string.action_find_in_conversation),
+                                                onClick = onOpenFind,
+                                                dark = dark,
+                                                colors = colors,
+                                            )
                                             CouiTopBarOverflowMenu(
                                                 dark = dark,
                                                 colors = colors,
@@ -259,6 +269,7 @@ internal fun AgentAppShell(
                                     onStopKimiWeb = onStopKimiWeb,
                                     onRefreshKimiWeb = onRefreshKimiWeb,
                                     onOpenBrowser = onOpenBrowser,
+                                    onOpenFind = onOpenFind,
                                     homeTitle = homeTitle,
                                     homeCharacter = homeCharacter,
                                     homeModelPickerState = homeModelPickerState,
@@ -297,6 +308,7 @@ internal fun AgentAppShell(
                 onSearchChange = onSearchConversations,
                 onNewConversation = onNewConversation,
                 onConversationSelected = onSelectConversation,
+                onConversationSelectedAtMatch = onSelectConversationAtMatch,
                 onConversationTogglePin = onConversationTogglePin,
                 onConversationRename = onConversationRename,
                 onConversationExport = onConversationExport,
@@ -431,6 +443,7 @@ private fun AgentTopBar(
     onStopKimiWeb: () -> Unit,
     onRefreshKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onOpenFind: () -> Unit,
     homeTitle: String?,
     homeCharacter: RoleplayChatUi?,
     homeModelPickerState: AgentModelPickerUiState?,
@@ -451,6 +464,7 @@ private fun AgentTopBar(
             onStopKimiWeb = onStopKimiWeb,
             onRefreshKimiWeb = onRefreshKimiWeb,
             onOpenBrowser = onOpenBrowser,
+            onOpenFind = onOpenFind,
         ) {
             AgentTopBarChatHeader(
                 conversationTitle = homeTitle,
@@ -500,6 +514,7 @@ private fun HomeMiuixTopBar(
     onStopKimiWeb: () -> Unit,
     onRefreshKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onOpenFind: () -> Unit,
     centerContent: @Composable () -> Unit,
 ) {
     Row(
@@ -532,6 +547,13 @@ private fun HomeMiuixTopBar(
             contentAlignment = Alignment.Center,
         ) {
             centerContent()
+        }
+        IconButton(onClick = onOpenFind) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                modifier = Modifier.size(24.dp),
+                contentDescription = stringResource(R.string.action_find_in_conversation),
+            )
         }
         TopBarOverflowMenu(
             onNewConversation = onNewConversation,

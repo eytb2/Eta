@@ -126,6 +126,7 @@ internal fun ConversationPanePanel(
     onSearchChange: (String) -> Unit,
     onNewConversation: () -> Unit,
     onConversationSelected: (String) -> Unit,
+    onConversationSelectedAtMatch: (String, String) -> Unit = { id, _ -> },
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
     onConversationExport: (ConversationSummaryUi) -> Unit,
@@ -226,6 +227,9 @@ internal fun ConversationPanePanel(
                                             conversation = conversation,
                                             selected = conversation.id == state.selectedConversationId,
                                             onClick = { onConversationSelected(conversation.id) },
+                                            onSnippetClick = { messageId ->
+                                                onConversationSelectedAtMatch(conversation.id, messageId)
+                                            },
                                             onTogglePin = { onConversationTogglePin(conversation) },
                                             onRename = { onConversationRename(conversation) },
                                             onExport = { onConversationExport(conversation) },
@@ -254,6 +258,9 @@ internal fun ConversationPanePanel(
                                                 conversation = conversation,
                                                 selected = conversation.id == state.selectedConversationId,
                                                 onClick = { onConversationSelected(conversation.id) },
+                                                onSnippetClick = { messageId ->
+                                                    onConversationSelectedAtMatch(conversation.id, messageId)
+                                                },
                                                 onTogglePin = { onConversationTogglePin(conversation) },
                                                 onRename = { onConversationRename(conversation) },
                                                 onExport = { onConversationExport(conversation) },
@@ -608,6 +615,7 @@ private fun ConversationHistoryRow(
     conversation: ConversationSummaryUi,
     selected: Boolean,
     onClick: () -> Unit,
+    onSnippetClick: (String) -> Unit = {},
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
@@ -755,6 +763,18 @@ private fun ConversationHistoryRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                // 搜索态展示命中片段：不必点进会话就能看清关键字出现在哪段内容里。
+                if (conversation.searchSnippets.isNotEmpty()) {
+                    ConversationSearchSnippets(
+                        snippets = conversation.searchSnippets,
+                        onSnippetClick = { snippet -> onSnippetClick(snippet.messageId) },
+                        colors = searchSnippetColors(
+                            accent = accentColor,
+                            isDark = if (isCoui) couiDark else miuixDark,
+                            summaryColor = summaryColor,
+                        ),
                     )
                 }
             }

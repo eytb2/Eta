@@ -24,6 +24,7 @@ import io.github.mangi.eta.core.safeStackTrace
 import io.github.mangi.eta.ui.model.AgentChatHomeUiState
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentMessageUi
+import io.github.mangi.eta.ui.model.SearchMatchSnippet
 import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
@@ -327,11 +328,16 @@ internal object AgentConversationStore {
             }
         }
 
-    suspend fun searchConversationIds(
+    /**
+     * 关键字级搜索：返回「会话 id → 命中片段列表」。
+     * 片段按消息顺序排列，每个会话最多 [MAX_SNIPPETS_PER_CONVERSATION] 条。
+     */
+    suspend fun searchConversationMatches(
         context: Context,
         query: String,
         matchingNoticeCodes: List<SystemNoticeCode> = emptyList(),
-    ): Set<String> = ConversationSearchRepository.search(context, query, matchingNoticeCodes.map { it.wireValue })
+    ): Map<String, List<SearchMatchSnippet>> =
+        ConversationSearchRepository.searchMatches(context, query, matchingNoticeCodes.map { it.wireValue })
 
     fun unloadConversation(state: AgentChatHomeUiState): AgentChatHomeUiState = state.copy(
         messages = listOfNotNull(state.messages.lastOrNull()?.let { message -> when (message) {
