@@ -24,7 +24,6 @@ public class TextSelectionCursorController implements CursorController {
     private final TextSelectionHandleView mStartHandle, mEndHandle;
     private String mStoredSelectedText;
     private boolean mIsSelectingText = false;
-    private long mShowStartTime = System.currentTimeMillis();
 
     private final int mHandleHeight;
     private int mSelX1 = -1, mSelX2 = -1, mSelY1 = -1, mSelY2 = -1;
@@ -33,6 +32,7 @@ public class TextSelectionCursorController implements CursorController {
     public final int ACTION_COPY = 1;
     public final int ACTION_PASTE = 2;
     public final int ACTION_MORE = 3;
+    public final int ACTION_SELECT_ALL = 4;
 
     public TextSelectionCursorController(TerminalView terminalView) {
         this.terminalView = terminalView;
@@ -49,7 +49,6 @@ public class TextSelectionCursorController implements CursorController {
         mEndHandle.positionAtCursor(mSelX2 + 1, mSelY2, true);
 
         setActionModeCallBacks();
-        mShowStartTime = System.currentTimeMillis();
         mIsSelectingText = true;
     }
 
@@ -57,23 +56,15 @@ public class TextSelectionCursorController implements CursorController {
     public boolean hide() {
         if (!isActive()) return false;
 
-        // prevent hide calls right after a show call, like long pressing the down key
-        // 300ms seems long enough that it wouldn't cause hide problems if action button
-        // is quickly clicked after the show, otherwise decrease it
-        if (System.currentTimeMillis() - mShowStartTime < 300) {
-            return false;
-        }
-
         mStartHandle.hide();
         mEndHandle.hide();
 
-        if (mActionMode != null) {
-            // This will hide the TextSelectionCursorController
-            mActionMode.finish();
-        }
-
-        mSelX1 = mSelY1 = mSelX2 = mSelY2 = -1;
+        // Clear state before finishing: Android may synchronously call onDestroyActionMode.
         mIsSelectingText = false;
+        ActionMode actionMode = mActionMode;
+        mActionMode = null;
+        if (actionMode != null) actionMode.finish();
+        mSelX1 = mSelY1 = mSelX2 = mSelY2 = -1;
 
         return true;
     }
@@ -88,6 +79,15 @@ public class TextSelectionCursorController implements CursorController {
         if (mActionMode != null) {
             mActionMode.invalidate();
         }
+    }
+
+    public void selectAll() {
+        if (!isActive() || terminalView.mEmulator == null) return;
+        mSelX1 = 0;
+        mSelY1 = -terminalView.mEmulator.getScreen().getActiveTranscriptRows();
+        mSelX2 = terminalView.mEmulator.mColumns - 1;
+        mSelY2 = terminalView.mEmulator.mRows - 1;
+        render();
     }
 
     public void setInitialTextSelectionPosition(MotionEvent event) {
@@ -116,6 +116,7 @@ public class TextSelectionCursorController implements CursorController {
                 ClipboardManager clipboard = (ClipboardManager) terminalView.getContext().getSystemService(Context.CLIPBOARD_SERVICE);
                 menu.add(Menu.NONE, ACTION_COPY, Menu.NONE, R.string.copy_text).setShowAsAction(show);
                 menu.add(Menu.NONE, ACTION_PASTE, Menu.NONE, R.string.paste_text).setEnabled(clipboard != null && clipboard.hasPrimaryClip()).setShowAsAction(show);
+                menu.add(Menu.NONE, ACTION_SELECT_ALL, Menu.NONE, android.R.string.selectAll).setShowAsAction(show);
                 menu.add(Menu.NONE, ACTION_MORE, Menu.NONE, R.string.text_selection_more);
                 return true;
             }
@@ -142,6 +143,9 @@ public class TextSelectionCursorController implements CursorController {
                         terminalView.stopTextSelectionMode();
                         terminalView.mTermSession.onPasteTextFromClipboard();
                         break;
+                    case ACTION_SELECT_ALL:
+                        terminalView.selectAllText();
+                        break;
                     case ACTION_MORE:
                         // We first store the selected text in case TerminalViewClient needs the
                         // selected text before MORE button was pressed since we are going to
@@ -159,6 +163,7 @@ public class TextSelectionCursorController implements CursorController {
 
             @Override
             public void onDestroyActionMode(ActionMode mode) {
+                terminalView.stopTextSelectionMode();
             }
 
         };
@@ -187,7 +192,7 @@ public class TextSelectionCursorController implements CursorController {
 
             @Override
             public void onDestroyActionMode(ActionMode mode) {
-                // Ignore.
+                callback.onDestroyActionMode(mode);
             }
 
             @Override

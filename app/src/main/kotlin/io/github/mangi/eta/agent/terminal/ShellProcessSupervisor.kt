@@ -287,10 +287,12 @@ internal class ShellProcessSupervisor(
         command: String?,
         sharedMounts: List<SharedFolderMount> = emptyList(),
         termType: String = "dumb",
+        interactiveUser: String? = null,
     ): String {
         if (LinuxEnvironmentPaths.backendOf(rootfsPath) == LinuxExecutionBackend.PROOT) {
-            return ProotCommandBuilder.payload(rootfsPath, command, sharedMounts, termType)
+            return ProotCommandBuilder.payload(rootfsPath, command, sharedMounts, termType, interactiveUser = interactiveUser)
         }
+        require(interactiveUser == null || (command == null && interactiveUser == LinuxInteractiveShell.USER))
         val rootfs = shellQuote(rootfsPath)
         val mode = if (command == null) "session" else "command"
         val payload = shellQuote(command.orEmpty())
@@ -344,6 +346,9 @@ internal class ShellProcessSupervisor(
                 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
                 /bin/sh -lc "${'$'}eta_payload"
             fi
+            ${if (interactiveUser == LinuxInteractiveShell.USER) """
+            exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/sh -c ${shellQuote(LinuxInteractiveShell.chrootLaunch())}
+            """.trimIndent() else ""}
             if [ -x "${'$'}eta_rootfs/bin/bash" ]; then
               eta_interactive_shell="/bin/bash"
             else

@@ -271,6 +271,18 @@ internal class AgentLoop(
                 publishTranscript()
                 appendToolImages(round, outcomes)
                 publishTranscript()
+                if (outcomes.any { io.github.mangi.eta.agent.tool.AskQuestionTool.isAwaitingUser(it.call.name, it.result.content) }) {
+                    // Only real steering can resume this run. Do not ask the model to invent an answer.
+                    if (appendPendingSteeringOrSeal()) {
+                        round += 1
+                        continue
+                    }
+                    val content = "请在问题卡片中选择后继续，也可以直接输入补充说明。"
+                    appendMessage(JSONObject().put("role", "assistant").put("content", content))
+                    publishTranscript()
+                    onEvent(AgentEvent.RunFinished(round = round, contentChars = content.length))
+                    return Result(content, reasoningSnapshot(), sensitiveToolCallIds.toSet())
+                }
                 round += 1
                 continue
             }
@@ -381,6 +393,11 @@ internal class AgentLoop(
         var index = 0
         while (index < toolCalls.size) {
             val current = toolCalls[index]
+            if (outcomes.any { io.github.mangi.eta.agent.tool.AskQuestionTool.isAwaitingUser(it.call.name, it.result.content) }) {
+                outcomes += rejectedToolOutcome(round, current, "AWAITING_USER_INPUT", "正在等待用户回答问题卡片，本次调用未执行。收到用户回答后再重新规划。")
+                index += 1
+                continue
+            }
             if (current.name == AgentSubagentToolCatalog.TOOL_NAME && current.name in availableToolNames) {
                 val parallelBatch = mutableListOf<AgentModelClient.ToolCall>()
                 while (

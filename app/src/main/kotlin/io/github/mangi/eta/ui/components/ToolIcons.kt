@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components
 
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -111,6 +112,7 @@ internal fun iconForTool(toolId: String): ImageVector = when (toolId) {
     "get_setting", "set_setting" -> Icons.Rounded.Settings
     "inspect_app", "app_state_control" -> Icons.Rounded.AdminPanelSettings
     "ask_question" -> Icons.AutoMirrored.Rounded.HelpOutline
+    "update_plan" -> Icons.Rounded.Check
     "get_logcat" -> Icons.Rounded.Description
     "get_current_location", "search_saved_places" -> Icons.Rounded.LocationOn
     "get_health_summary" -> Icons.Rounded.MonitorHeart

@@ -1019,7 +1019,7 @@ private fun AgentTimelineEntry.contentType(): Any = when (this) {
  * 提问卡片会在用户正需要它的时候消失。
  */
 private fun AgentChatMessageUi.isWorkProcessMessage(): Boolean = when (this) {
-    is ToolActivityMessageUi -> toolName != AgentToolDisplayPayload.TOOL_ASK_QUESTION
+    is ToolActivityMessageUi -> toolName !in setOf(AgentToolDisplayPayload.TOOL_ASK_QUESTION, "update_plan")
     is ThinkingMessageUi, is ToolSummaryMessageUi -> true
     else -> false
 }

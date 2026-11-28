@@ -1595,4 +1595,9 @@
   <string name="slash_command_compact_unavailable">Nothing to compact in this conversation yet</string>
   <string name="slash_command_input_cleared">Draft cleared</string>
   <string name="slash_command_plan_prefix">[Planning mode] Before any code or terminal write operation, first output a structured step-by-step implementation plan for the user to review and confirm:\n1. Goal restatement and scope\n2. Files and modules to be changed\n3. Ordered implementation steps\n4. Risks and verification approach\n\nDo not perform any write operation until the plan has been presented. Task:\n</string>
+  <string name="tool_update_plan">Task plan</string>
+  <string name="tool_update_plan_description">Track and update verified progress for a multi-step task.</string>
+  <string name="plan_pending">Pending</string>
+  <string name="plan_in_progress">In progress</string>
+  <string name="plan_completed">Completed</string>
 </resources>

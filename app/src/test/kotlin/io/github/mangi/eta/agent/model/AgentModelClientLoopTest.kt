@@ -19,6 +19,41 @@ import org.junit.Test
 
 class AgentModelClientLoopTest {
     @Test
+    fun questionStopsTheBatchAndDoesNotAskModelToInventAnAnswer() {
+        val provider = ScriptedProvider(assistant(finishReason = "tool_calls", toolCalls = listOf(
+            toolCall("ask", "ask_question", "{}"),
+            toolCall("later", "get_current_context", "{}"),
+        )))
+        val calls = mutableListOf<String>()
+        val events = mutableListOf<AgentEvent>()
+        val controller = AgentRunController()
+        val result = AgentModelClient.complete(modelConfig(), "让我选择方案", AgentModelClient.ToolExecutor { call ->
+            calls += call.name
+            AgentModelClient.ToolResult("""{"ok":true,"status":"awaiting_user"}""")
+        }, provider = provider, runController = controller, onEvent = events::add)
+        assertEquals(listOf("ask_question"), calls)
+        assertEquals(1, provider.requests.size)
+        assertFalse(controller.steer("late"))
+        assertTrue(result.content.contains("卡片"))
+        assertTrue(events.filterIsInstance<AgentEvent.ToolFinished>().any { it.toolCallId == "later" })
+    }
+
+    @Test
+    fun invalidQuestionDoesNotBlockTheRestOfTheBatch() {
+        val provider = ScriptedProvider(
+            assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("ask", "ask_question", "{}"), toolCall("next", "get_current_context", "{}"))),
+            assistant(content = "问题参数无效，已继续独立检查", finishReason = "stop"),
+        )
+        val calls = mutableListOf<String>()
+        AgentModelClient.complete(modelConfig(), "检查", AgentModelClient.ToolExecutor { call ->
+            calls += call.name
+            AgentModelClient.ToolResult("""{"ok":false,"code":"INVALID_ARGUMENT"}""")
+        }, provider = provider)
+        assertEquals(listOf("ask_question", "get_current_context"), calls)
+        assertEquals(2, provider.requests.size)
+    }
+
+    @Test
     fun rootProbeStatesKeepThePrefixStableUntilGrantActuallyChanges() {
         var root = RootAccessState(isChecking = true)
         val calls = mutableListOf<String>()

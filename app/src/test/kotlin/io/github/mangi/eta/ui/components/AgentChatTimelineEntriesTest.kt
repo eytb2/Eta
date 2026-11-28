@@ -9,6 +9,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AgentChatTimelineEntriesTest {
+    @Test
+    fun questionsAndPlansRemainVisibleOutsideCollapsedWork() {
+        fun tool(name: String) = io.github.mangi.eta.ui.model.ToolActivityMessageUi(
+            id = name, toolName = name, status = io.github.mangi.eta.ui.model.ToolActivityStatusUi.Success,
+            argumentsSummary = "", command = "{}",
+        )
+        val entries = listOf(
+            ThinkingMessageUi("think", "分析", isStreaming = false), tool("ask_question"), tool("update_plan"),
+        ).toTimelineEntries()
+        assertEquals(3, entries.size)
+        assertEquals("ask_question", (entries[1] as AgentTimelineEntry.Message).message.id)
+        assertEquals("update_plan", (entries[2] as AgentTimelineEntry.Message).message.id)
+    }
+
 
     @Test
     fun unchangedWorkProcessReusesPreviousEntry() {

@@ -16,7 +16,9 @@ internal object ProotCommandBuilder {
         workspace: String = TerminalRuntime.userWorkspacePath,
         tempDirectory: File = TerminalRuntime.temporaryDirectory,
         publicStorageGranted: Boolean = TerminalRuntime.publicStorageGranted,
+        interactiveUser: String? = null,
     ): String {
+        require(interactiveUser == null || (command == null && interactiveUser == LinuxInteractiveShell.USER))
         val native = nativeDirectory ?: return "echo ETA_PROOT_UNAVAILABLE >&2; exit 127"
         val proot = File(native, "libproot_exec.so").absolutePath
         val loader = File(native, "libproot_loader.so").absolutePath
@@ -35,6 +37,23 @@ internal object ProotCommandBuilder {
                 File(it.sourcePath).isDirectory && File(it.sourcePath).canRead()
         }.forEach {
             bind(it.sourcePath, "${SharedFolderMounts.LINUX_MOUNTS_ROOT}/${it.name}")
+        }
+        if (interactiveUser == LinuxInteractiveShell.USER) {
+            // Bootstrap as guest root, then use PRoot's UID mapping for the human shell.
+            // su/setpriv under --root-id would continue to report root on some PRoot builds.
+            val guestEnv = listOf("/usr/bin/env", "-i", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=$termType")
+            val bootstrap = args + guestEnv + listOf("/bin/sh", "-c", LinuxInteractiveShell.prepare + "\nprintf '%s:%s' \"${'$'}eta_uid\" \"${'$'}eta_gid\"")
+            val userArgs = args.filterNot { it == "--root-id" }.toMutableList()
+            userArgs[userArgs.indexOf("-w") + 1] = "/home/lemon"
+            val userCommand = userArgs.joinToString(" ", transform = ::shellQuote) +
+                " --change-id=\"${'$'}eta_identity\" " +
+                (guestEnv + listOf("/bin/sh", "-c", LinuxInteractiveShell.login)).joinToString(" ", transform = ::shellQuote)
+            return "[ -x ${shellQuote(proot)} ] && [ -x ${shellQuote(loader)} ] || { echo ETA_PROOT_UNAVAILABLE >&2; exit 127; }; " +
+                "mkdir -p ${shellQuote(workspace)} ${shellQuote(tempDirectory.absolutePath)} || exit 125; " +
+                "export PROOT_LOADER=${shellQuote(loader)} PROOT_TMP_DIR=${shellQuote(tempDirectory.absolutePath)}; unset LD_PRELOAD; " +
+                "eta_identity=${'$'}(" + bootstrap.joinToString(" ", transform = ::shellQuote) + ") || exit 126; " +
+                "case \"${'$'}eta_identity\" in *[!0-9:]*|0:*|:*) echo ETA_LEMON_SETUP_FAILED >&2; exit 126;; esac; " +
+                "exec $userCommand"
         }
         val hasBash = File(rootfsPath, "bin/bash").exists()
         val shell = if (command == null && hasBash) "/bin/bash" else "/bin/sh"

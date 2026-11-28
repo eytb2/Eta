@@ -289,6 +289,8 @@ public final class TerminalView extends View {
      */
     public boolean attachSession(TerminalSession session) {
         if (session == mTermSession) return false;
+        stopTextSelectionMode();
+        unsetStoredSelectedText();
         mTopRow = 0;
 
         mTermSession = session;
@@ -547,10 +549,10 @@ public final class TerminalView extends View {
         if (event == null) {
             int col = mEmulator != null ? mEmulator.getCursorCol() : 0;
             int row = mEmulator != null ? mEmulator.getCursorRow() : 0;
-            if (relativeToScroll) {
-                row += mTopRow;
-            }
-            return new int[] { col, row };
+            // A toolbar action has no touch coordinates. Start on the visible row
+            // nearest the cursor, including when the user is reading scrollback.
+            row = Math.max(0, Math.min(mEmulator != null ? mEmulator.mRows - 1 : 0, row - mTopRow));
+            return new int[] { col, relativeToScroll ? row + mTopRow : row };
         }
         int column = (int) (event.getX() / mRenderer.mFontWidth);
         int row = (int) ((event.getY() - mRenderer.mFontLineSpacingAndAscent) / mRenderer.mFontLineSpacing);
@@ -1427,10 +1429,11 @@ public final class TerminalView extends View {
     }
 
     public void startTextSelectionMode(MotionEvent event) {
-        if (!requestFocus()) {
+        if (mEmulator == null || mRenderer == null || !requestFocus()) {
             return;
         }
 
+        unsetStoredSelectedText();
         showTextSelectionCursors(event);
         mClient.copyModeChanged(isSelectingText());
 
@@ -1440,6 +1443,16 @@ public final class TerminalView extends View {
     public void stopTextSelectionMode() {
         if (hideTextSelectionCursors()) {
             mClient.copyModeChanged(isSelectingText());
+            invalidate();
+        }
+    }
+
+    /** Select both retained history and the current screen. */
+    public void selectAllText() {
+        if (mEmulator == null) return;
+        if (!isSelectingText()) startTextSelectionMode(null);
+        if (isSelectingText()) {
+            getTextSelectionCursorController().selectAll();
             invalidate();
         }
     }

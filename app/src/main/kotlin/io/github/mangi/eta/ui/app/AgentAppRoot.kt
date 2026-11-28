@@ -522,14 +522,13 @@ fun AgentAppRoot(
             }
             entry<AppRoute.Terminal>(swipeDismiss = swipeDismiss) {
                 LaunchedEffect(Unit) { requestExecutionNotifications() }
-                RoutedShell(route = AppRoute.Terminal, applyShellPadding = false) {
-                    TerminalEntryScreen(
-                        terminalStore = appViewModel.terminalStore,
-                        consoleStore = appViewModel.consoleStore,
-                        onOpenEnvironment = { pushRoute(AppRoute.LinuxEnvironment) },
-                        onBack = { popRoute() },
-                    )
-                }
+                // Terminal owns its status bar inset and compact header.
+                TerminalEntryScreen(
+                    terminalStore = appViewModel.terminalStore,
+                    consoleStore = appViewModel.consoleStore,
+                    onOpenEnvironment = { pushRoute(AppRoute.LinuxEnvironment) },
+                    onBack = { popRoute() },
+                )
             }
             entry<AppRoute.Tools>(swipeDismiss = swipeDismiss) {
                 AgentToolsScreen(

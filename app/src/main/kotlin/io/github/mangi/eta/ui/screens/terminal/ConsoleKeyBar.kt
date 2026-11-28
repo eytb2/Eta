@@ -260,8 +260,8 @@ internal fun ConsoleKeyBar(
                         isSelecting = isSelecting,
                         isFullscreen = isFullscreen,
                         keyboardVisible = keyboardVisible,
-                        height = 29.dp,
-                        minWidth = 36.dp,
+                        height = 36.dp,
+                        minWidth = 40.dp,
                         corner = 8.dp,
                         onKey = onKey,
                         onText = onText,
@@ -280,8 +280,8 @@ internal fun ConsoleKeyBar(
                         isSelecting = isSelecting,
                         isFullscreen = isFullscreen,
                         keyboardVisible = keyboardVisible,
-                        height = 29.dp,
-                        minWidth = 36.dp,
+                        height = 36.dp,
+                        minWidth = 40.dp,
                         corner = 8.dp,
                         onKey = onKey,
                         onText = onText,
@@ -538,9 +538,12 @@ private fun KeyCap(
                         } else {
                             null
                         }
-                        tryAwaitRelease()
-                        repeater?.cancel()
-                        pressed = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            repeater?.cancel()
+                            pressed = false
+                        }
                     },
                     onTap = { if (!repeatable) currentOnPress() },
                     onLongPress = currentOnLongPress?.let { longPress ->

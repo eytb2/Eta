@@ -116,6 +116,10 @@ internal fun ConsoleScreen(
     val themeBackground = MiuixTheme.colorScheme.surface
     val themePrimary = MiuixTheme.colorScheme.primary
 
+    LaunchedEffect(state.activeSessionId) {
+        modifierKeys.consume()
+    }
+
     LaunchedEffect(themeForeground, themeBackground) {
         store.setThemeColors(
             themeForeground.toArgb().toLong() and 0xFFFFFFFFL,
@@ -125,7 +129,7 @@ internal fun ConsoleScreen(
 
     // 首次进入或无活动会话时自动启动会话
     LaunchedEffect(state.activeSessionId, state.sessions.isEmpty()) {
-        if (state.activeSessionId == null || state.sessions.isEmpty()) {
+        if ((state.activeSessionId == null || state.sessions.isEmpty()) && state.failMessage == null) {
             store.open(state.environment)
         }
     }
@@ -137,25 +141,30 @@ internal fun ConsoleScreen(
             .imePadding()
             .navigationBarsPadding(),
     ) {
-        if (!fullscreen) {
-            TerminalToolbar(
-                environment = state.environment,
-                linuxEnvironment = state.linuxEnvironment,
-                onSwitchEnvironment = store::switchEnvironment,
-                sessionCount = state.sessions.size,
-                daemonRunning = terminalState.daemonTasks.any { it.running },
-                onOpenSessions = { showSessions = true },
-                onOpenTasks = {
-                    terminalStore.refreshDaemonTasks()
-                    showTasks = true
-                },
-                modeTarget = TerminalModeTarget.BLOCKS,
-                onSwitchMode = onExitConsole,
-                onBack = onBack,
-            )
-        } else {
-            Spacer(modifier = Modifier.statusBarsPadding())
-        }
+        // One header owns the status bar inset; environment tabs remain visible in fullscreen.
+        TerminalToolbar(
+            environment = state.environment,
+            linuxEnvironment = state.linuxEnvironment,
+            onSwitchEnvironment = store::switchEnvironment,
+            sessionCount = state.sessions.size,
+            daemonRunning = terminalState.daemonTasks.any { it.running },
+            onOpenSessions = { showSessions = true },
+            onOpenTasks = {
+                terminalStore.refreshDaemonTasks()
+                showTasks = true
+            },
+            modeTarget = TerminalModeTarget.BLOCKS,
+            onSwitchMode = onExitConsole,
+            onBack = if (fullscreen) null else onBack,
+            compact = true,
+        )
+        ConsoleSessionTabs(
+            sessions = state.sessions,
+            activeSessionId = state.activeSessionId,
+            onSelect = store::switchSession,
+            onClose = store::closeSession,
+            onNew = store::newSession,
+        )
 
         Box(
             modifier = Modifier
@@ -216,12 +225,13 @@ internal fun ConsoleScreen(
             },
             onCopy = {
                 currentTerminalView?.let { view ->
-                    val selected = view.storedSelectedText ?: view.selectedText
+                    val selected = view.selectedText ?: view.storedSelectedText
                     if (!selected.isNullOrEmpty()) {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         cm?.setPrimaryClip(ClipData.newPlainText("terminal", selected))
                         Toast.makeText(context, R.string.terminal_copied, Toast.LENGTH_SHORT).show()
                         view.stopTextSelectionMode()
+                        view.unsetStoredSelectedText()
                     } else {
                         view.startTextSelectionMode(null)
                         Toast.makeText(context, R.string.terminal_select_hint, Toast.LENGTH_SHORT).show()
@@ -229,11 +239,7 @@ internal fun ConsoleScreen(
                 }
             },
             onSelectAll = {
-                currentTerminalView?.let { view ->
-                    if (!view.isSelectingText) {
-                        view.startTextSelectionMode(null)
-                    }
-                }
+                currentTerminalView?.selectAllText()
             },
             onCopyAll = {
                 currentTerminalView?.let { view ->
@@ -247,7 +253,7 @@ internal fun ConsoleScreen(
             },
             onPaste = {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
                 if (!clip.isNullOrEmpty()) {
                     store.paste(clip)
                     Toast.makeText(context, R.string.terminal_pasted, Toast.LENGTH_SHORT).show()

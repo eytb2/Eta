@@ -311,6 +311,11 @@ internal class AgentLocalTools(
                     terminalTool { terminalController.fileTool(toolCall.name, args) },
                 )
                 AgentToolDisplayPayload.TOOL_ASK_QUESTION -> askQuestion(args)
+                AgentPlanTool.NAME -> {
+                    val content = AgentPlanTool.result(args)
+                    val plan = AgentPlanTool.parse(args)
+                    textResult(content).copy(command = plan?.let { AgentToolDisplayPayload.encode(it) })
+                }
                 "memory_get" -> textResult(memoryGet(args))
                 "memory_write" -> textResult(memoryWrite(args))
                 "skills_list" -> textResult(skillsList(args))

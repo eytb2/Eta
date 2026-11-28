@@ -110,6 +110,13 @@ internal fun ToolActivityMessage(
         )
         return
     }
+    val plan = remember(message.toolName, message.command) {
+        if (message.toolName == "update_plan") AgentToolDisplayPayload.decodePlan(message.command) else null
+    }
+    if (plan != null) {
+        AgentPlanCard(plan, modifier)
+        return
+    }
     ToolActivityInline(
         message = message,
         onOpenBrowser = onOpenBrowser,

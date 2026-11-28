@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.terminal.LinuxInteractiveShell
 import io.github.mangi.eta.agent.terminal.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.LinuxExecutionBackend
 import io.github.mangi.eta.agent.terminal.ProotCommandBuilder
@@ -213,7 +214,7 @@ internal class ConsoleStore(
 
     fun newSession() {
         val env = _uiState.value.environment
-        open(env)
+        open(env, reuseExisting = false)
     }
 
     fun closeSession(sessionId: String) {
@@ -227,6 +228,8 @@ internal class ConsoleStore(
             state.copy(
                 sessions = remaining,
                 activeSessionId = nextActive,
+                environment = remaining.firstOrNull { it.id == nextActive }?.environment ?: state.environment,
+                failMessage = null,
                 connected = nextActive?.let { terminalSessions[it]?.isRunning } == true,
                 exited = nextActive?.let { terminalSessions[it]?.isRunning == false } ?: false,
             )
@@ -236,7 +239,7 @@ internal class ConsoleStore(
     fun restartSession(sessionId: String) {
         val current = _uiState.value.sessions.firstOrNull { it.id == sessionId } ?: return
         closeSession(sessionId)
-        open(current.environment)
+        open(current.environment, reuseExisting = false)
     }
 
     fun reconnect() {
@@ -248,9 +251,9 @@ internal class ConsoleStore(
         }
     }
 
-    fun open(environment: TerminalEnvironment, cols: Int = 80, rows: Int = 24) {
+    fun open(environment: TerminalEnvironment, cols: Int = 80, rows: Int = 24, reuseExisting: Boolean = true) {
         val activeId = _uiState.value.activeSessionId
-        if (activeId != null) {
+        if (reuseExisting && activeId != null) {
             val current = _uiState.value.sessions.firstOrNull { it.id == activeId }
             val activeSession = terminalSessions[activeId]
             if (current?.environment == environment && activeSession != null && activeSession.isRunning) {
@@ -258,7 +261,7 @@ internal class ConsoleStore(
             }
         }
         val existing = _uiState.value.sessions.firstOrNull { it.environment == environment && !it.exited }
-        if (existing != null && terminalSessions[existing.id]?.isRunning == true) {
+        if (reuseExisting && existing != null && terminalSessions[existing.id]?.isRunning == true) {
             switchSession(existing.id)
             return
         }
@@ -266,7 +269,10 @@ internal class ConsoleStore(
         if (environment.isLinux && !isReady(environment)) {
             _uiState.update {
                 it.copy(
+                    environment = environment,
+                    activeSessionId = null,
                     connected = false,
+                    exited = false,
                     failMessage = appContext.getString(R.string.terminal_linux_not_ready),
                 )
             }
@@ -304,9 +310,11 @@ internal class ConsoleStore(
 
             override fun onPasteTextFromClipboard(session: TerminalSession?) {
                 val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString()
+                val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(appContext)?.toString()
                 if (!clip.isNullOrEmpty()) {
-                    session?.write(clip)
+                    sessionListeners[sessionId]?.onUserInput()
+                    session?.emulator?.paste(clip)
                 }
             }
 
@@ -382,42 +390,6 @@ internal class ConsoleStore(
         }
     }
 
-    private fun ensureLinuxShellRc(rootfsPath: String) {
-        runCatching {
-            val rootfs = File(rootfsPath)
-            val profileD = File(rootfs, "etc/profile.d")
-            if (profileD.isDirectory || profileD.mkdirs()) {
-                val colorScript = File(profileD, "00-eta-colors.sh")
-                colorScript.writeText(
-                    """
-                    alias ls='ls --color=auto'
-                    alias ll='ls -la --color=auto'
-                    alias l='ls -CF --color=auto'
-                    alias grep='grep --color=auto'
-                    export LS_COLORS='di=1;34:ln=1;36:so=1;35:pi=33:ex=1;32:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43'
-                    export COLORTERM=truecolor
-                    export TERM=xterm-256color
-                    """.trimIndent() + "\n",
-                )
-                colorScript.setReadable(true, false)
-            }
-            val bashrc = File(rootfs, "root/.bashrc")
-            val colorSnippet = "\nalias ls='ls --color=auto'\nalias ll='ls -la --color=auto'\nalias l='ls -CF --color=auto'\n" +
-                "alias grep='grep --color=auto'\n" +
-                "export LS_COLORS='di=1;34:ln=1;36:so=1;35:pi=33:ex=1;32:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43'\n" +
-                "export COLORTERM=truecolor\n"
-            if (bashrc.exists()) {
-                val current = bashrc.readText()
-                if (!current.contains("alias ls=")) {
-                    bashrc.appendText(colorSnippet)
-                }
-            } else {
-                bashrc.parentFile?.mkdirs()
-                bashrc.writeText(colorSnippet)
-            }
-        }
-    }
-
     private fun createTerminalSession(
         sessionId: String,
         environment: TerminalEnvironment,
@@ -429,6 +401,7 @@ internal class ConsoleStore(
         } else if (TerminalRuntime.rootAvailable) "root" else "user"
 
         val commonEnv = arrayOf(
+            "PATH=${System.getenv("PATH") ?: "/system/bin:/system/xbin:/sbin:/su/bin:/debug_ramdisk"}",
             "TERM=xterm-256color",
             "COLORTERM=truecolor",
             "LS_COLORS=di=1;34:ln=1;36:so=1;35:pi=33:ex=1;32:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43",
@@ -450,7 +423,7 @@ internal class ConsoleStore(
                     "export ENV='$workspace/.shrc'; " +
                     "export LS_COLORS='di=1;34:ln=1;36:so=1;35:pi=33:ex=1;32:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43'; " +
                     "export COLORTERM=truecolor; " +
-                    "exec sh -l"
+                    "exec /system/bin/sh -l"
                 shellPath = "su"
                 cwd = "/"
                 args = arrayOf("su", "-c", launcher)
@@ -474,22 +447,21 @@ internal class ConsoleStore(
             if (rootfsPath == null || !LinuxEnvironmentPaths.rootfsReady(rootfsPath)) {
                 return null
             }
-            ensureLinuxShellRc(rootfsPath)
             val sharedMounts = linuxSharedMountsProvider()
             val backend = LinuxEnvironmentPaths.backendOf(rootfsPath)
 
             if (backend == LinuxExecutionBackend.PROOT) {
-                val payload = ProotCommandBuilder.payload(rootfsPath, null, sharedMounts, "xterm-256color")
+                val payload = ProotCommandBuilder.payload(rootfsPath, null, sharedMounts, "xterm-256color", interactiveUser = LinuxInteractiveShell.USER)
                 shellPath = "/system/bin/sh"
                 cwd = "/"
                 args = arrayOf("/system/bin/sh", "-c", payload)
-                envVars = commonEnv + arrayOf("HOME=/root")
+                envVars = commonEnv + arrayOf("HOME=/home/lemon")
             } else {
-                val payload = processSupervisor.buildLinuxPayload(rootfsPath, null, sharedMounts, "xterm-256color")
+                val payload = processSupervisor.buildLinuxPayload(rootfsPath, null, sharedMounts, "xterm-256color", interactiveUser = LinuxInteractiveShell.USER)
                 shellPath = "su"
                 cwd = "/"
                 args = arrayOf("su", "-c", payload)
-                envVars = commonEnv + arrayOf("HOME=/root")
+                envVars = commonEnv + arrayOf("HOME=/home/lemon")
             }
         }
 
@@ -529,7 +501,7 @@ internal class ConsoleStore(
         val ctrl = consumeCtrl()
         val alt = consumeAlt()
         val modifiers = TerminalModifiers(ctrl = ctrl, alt = alt)
-        val seq = TerminalKeyEncoder.key(key, modifiers)
+        val seq = TerminalKeyEncoder.key(key, modifiers, applicationCursorKeys = session.emulator?.isCursorKeysApplicationMode == true)
         if (key != TerminalKey.PAGE_UP && key != TerminalKey.PAGE_DOWN) {
             sessionListeners[sessionId]?.onUserInput()
         }
@@ -540,7 +512,7 @@ internal class ConsoleStore(
         val sessionId = _uiState.value.activeSessionId ?: return
         val session = terminalSessions[sessionId] ?: return
         sessionListeners[sessionId]?.onUserInput()
-        session.write(text)
+        session.emulator?.paste(text)
     }
 
     fun sendText(text: String, modifiers: TerminalModifiers = TerminalModifiers.NONE) {
@@ -554,7 +526,7 @@ internal class ConsoleStore(
     fun sendKey(key: TerminalKey, modifiers: TerminalModifiers = TerminalModifiers.NONE) {
         val sessionId = _uiState.value.activeSessionId ?: return
         val session = terminalSessions[sessionId] ?: return
-        val seq = TerminalKeyEncoder.key(key, modifiers)
+        val seq = TerminalKeyEncoder.key(key, modifiers, applicationCursorKeys = session.emulator?.isCursorKeysApplicationMode == true)
         if (key != TerminalKey.PAGE_UP && key != TerminalKey.PAGE_DOWN) {
             sessionListeners[sessionId]?.onUserInput()
         }

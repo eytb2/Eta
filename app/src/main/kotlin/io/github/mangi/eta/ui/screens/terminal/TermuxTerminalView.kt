@@ -115,6 +115,23 @@ internal fun TermuxTerminalView(
                 }
 
                 override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession?): Boolean {
+                    if (e.isCtrlPressed && e.isShiftPressed) {
+                        when (keyCode) {
+                            KeyEvent.KEYCODE_C -> {
+                                selectedText?.takeIf { it.isNotEmpty() }?.let { session?.onCopyTextToClipboard(it) }
+                                stopTextSelectionMode()
+                                return true
+                            }
+                            KeyEvent.KEYCODE_V -> {
+                                session?.onPasteTextFromClipboard()
+                                return true
+                            }
+                            KeyEvent.KEYCODE_A -> {
+                                selectAllText()
+                                return true
+                            }
+                        }
+                    }
                     return false
                 }
 
@@ -125,7 +142,8 @@ internal fun TermuxTerminalView(
                 }
 
                 override fun readControlKey(): Boolean {
-                    val down = (modifierKeys.ctrl != StickyModifier.OFF) || store.consumeCtrl()
+                    val stored = store.consumeCtrl()
+                    val down = (modifierKeys.ctrl != StickyModifier.OFF) || stored
                     if (modifierKeys.ctrl == StickyModifier.ONCE) {
                         modifierKeys.tapCtrl()
                     }
@@ -133,7 +151,8 @@ internal fun TermuxTerminalView(
                 }
 
                 override fun readAltKey(): Boolean {
-                    val down = (modifierKeys.alt != StickyModifier.OFF) || store.consumeAlt()
+                    val stored = store.consumeAlt()
+                    val down = (modifierKeys.alt != StickyModifier.OFF) || stored
                     if (modifierKeys.alt == StickyModifier.ONCE) {
                         modifierKeys.tapAlt()
                     }
@@ -164,6 +183,14 @@ internal fun TermuxTerminalView(
 
             setTerminalViewClient(client)
             onTerminalViewCreated?.invoke(this)
+        }
+    }
+
+    DisposableEffect(terminalView) {
+        onDispose {
+            terminalView.stopTextSelectionMode()
+            terminalView.setTerminalCursorBlinkerState(false, true)
+            store.setSelectingText(false)
         }
     }
 

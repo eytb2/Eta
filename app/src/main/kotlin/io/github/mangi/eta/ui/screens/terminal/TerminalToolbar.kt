@@ -65,12 +65,13 @@ internal fun TerminalToolbar(
     onSwitchMode: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(52.dp)
+            .height(if (compact) 40.dp else 52.dp)
             .padding(start = if (onBack != null) 4.dp else 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -148,7 +149,7 @@ private fun EnvironmentSegments(
                         indication = null,
                         onClick = { onSelect(option) },
                     )
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

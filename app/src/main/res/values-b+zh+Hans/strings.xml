@@ -1575,4 +1575,9 @@
   <string name="slash_command_compact_unavailable">当前没有可压缩的上下文</string>
   <string name="slash_command_input_cleared">已清空输入框草稿</string>
   <string name="slash_command_plan_prefix">[系统规划模式] 在执行任何代码或终端写操作前，请先输出结构化的分步实现方案供用户核对确认：\n1. 目标复述与范围界定\n2. 涉及的文件与模块\n3. 有序的实现步骤\n4. 风险点与验证方式\n\n方案未经呈现前不要执行任何写操作。任务：\n</string>
+  <string name="tool_update_plan">任务计划</string>
+  <string name="tool_update_plan_description">展示多步骤任务的计划与实际完成进度。</string>
+  <string name="plan_pending">待处理</string>
+  <string name="plan_in_progress">进行中</string>
+  <string name="plan_completed">已完成</string>
 </resources>

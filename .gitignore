@@ -6,6 +6,7 @@
 /.idea/
 
 # Gradle / Kotlin 构建缓存
+/.agent-change-ledger/
 /.gradle/
 /.gradle-cache/
 /.m2-cache/

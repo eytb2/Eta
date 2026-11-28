@@ -20,6 +20,11 @@ internal object AgentToolDisplayPayload {
 
     fun encode(payload: AskQuestionPayload): String = json.encodeToString(AskQuestionPayload.serializer(), payload)
 
+    fun encode(payload: AgentPlanPayload): String = json.encodeToString(AgentPlanPayload.serializer(), payload)
+
+    fun decodePlan(raw: String?): AgentPlanPayload? =
+        decode<AgentPlanPayload>(raw, AgentPlanPayload.serializer())?.takeIf { it.plan.isNotEmpty() }
+
     fun decodeEditDiff(raw: String?): EditDiffPayload? =
         decode<EditDiffPayload>(raw, EditDiffPayload.serializer())?.takeIf { it.diff.isNotBlank() }
 
@@ -76,6 +81,12 @@ internal data class AskQuestionItem(
  */
 internal object AskQuestionTool {
 
+    fun isAwaitingUser(toolName: String, result: String): Boolean =
+        toolName == AgentToolDisplayPayload.TOOL_ASK_QUESTION && runCatching {
+            val json = JSONObject(result)
+            json.optBoolean("ok") && json.optString("status") == "awaiting_user"
+        }.getOrDefault(false)
+
     private const val MAX_QUESTIONS = 4
     private const val MAX_OPTIONS = 8
     private const val MAX_QUESTION_CHARS = 500
@@ -91,13 +102,13 @@ internal object AskQuestionTool {
         val items = ArrayList<AskQuestionItem>(array.length())
         for (index in 0 until array.length()) {
             val entry = array.optJSONObject(index) ?: return null
-            val question = entry.optString("question").trim()
+            val question = (entry.opt("question") as? String)?.trim() ?: return null
             if (question.isEmpty() || question.length > MAX_QUESTION_CHARS) return null
             val rawOptions = entry.optJSONArray("options") ?: return null
             if (rawOptions.length() < 2 || rawOptions.length() > MAX_OPTIONS) return null
             val options = ArrayList<String>(rawOptions.length())
             for (optionIndex in 0 until rawOptions.length()) {
-                val option = rawOptions.optString(optionIndex).trim()
+                val option = (rawOptions.opt(optionIndex) as? String)?.trim() ?: return null
                 if (option.isEmpty() || option.length > MAX_OPTION_CHARS) return null
                 if (option !in options) options += option
             }
