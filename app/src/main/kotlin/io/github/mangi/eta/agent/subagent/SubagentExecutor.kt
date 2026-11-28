@@ -28,6 +28,9 @@ internal class SubagentExecutor(
     private val executionContext: TerminalExecutionContext?,
     private val onProgress: (AgentEvent.SubagentProgress) -> Unit,
     private val nanoTime: () -> Long = System::nanoTime,
+    private val workContext: String = "",
+    private val workBudget: io.github.mangi.eta.agent.work.WorkBudget? = null,
+    private val executorForChild: ((String) -> AgentModelClient.ToolExecutor)? = null,
 ) {
     fun execute(
         parentRound: Int,
@@ -136,6 +139,7 @@ internal class SubagentExecutor(
 
         publishSnapshot(force = true)
 
+        val scopedBase = executorForChild?.invoke(subagentId) ?: baseToolExecutor
         val childToolExecutor = AgentModelClient.ToolExecutor { subCall ->
             childController.throwIfCancelled()
             if (!profile.isToolAllowed(subCall.name)) {
@@ -150,7 +154,7 @@ internal class SubagentExecutor(
                         .toString(),
                 )
             } else {
-                baseToolExecutor.execute(subCall)
+                scopedBase.execute(subCall)
             }
         }
 
@@ -175,7 +179,14 @@ internal class SubagentExecutor(
                 sessionId = "$conversationKey-$subagentId",
                 operationId = "${toolCall.id}-$subagentId",
                 toolFilter = profile::filterTools,
+                workContext = workContext,
+                onTranscript = { partial ->
+                    SubagentSessionStore.checkpoint(conversationKey, subagentId,
+                        priorHistory + AgentModelClient.buildUserHistoryMessage(prompt, emptyList()) + partial)
+                },
+                beforeRound = { workBudget?.check() },
                 onEvent = { childEvent ->
+                    workBudget?.event("$conversationKey:$subagentId:${toolCall.id}", childEvent)
                     val force = tracker.onChildEvent(childEvent)
                     publishSnapshot(force = force)
                 },

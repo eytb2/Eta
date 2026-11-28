@@ -27,6 +27,27 @@ internal object SubagentSessionStore {
         }
     }
 
+    private var persistence: SubagentPersistence? = null
+    private var persistencePath: String? = null
+    fun initialize(directory: java.io.File) = synchronized(lock) {
+        if (persistencePath != directory.canonicalPath) {
+            buckets.clear()
+            persistence = SubagentPersistence(directory)
+            persistencePath = directory.canonicalPath
+        }
+    }
+    private fun bucket(conversation: String): ConversationBucket = buckets.getOrPut(conversation) {
+        ConversationBucket().also { restored ->
+            persistence?.load(conversation)?.forEach { entry ->
+                restored.entries[entry.subagentId] = entry
+                val sequence = entry.subagentId.removePrefix("sub_").toIntOrNull() ?: 0
+                restored.sequence.set(maxOf(sequence, restored.sequence.get()))
+            }
+        }
+    }
+    private fun persist(conversation: String, bucket: ConversationBucket) {
+        persistence?.save(conversation, bucket.entries.values.toList())
+    }
     private val lock = Any()
     private val buckets = object : LinkedHashMap<String, ConversationBucket>(8, 0.75f, true) {
         override fun removeEldestEntry(
@@ -35,15 +56,16 @@ internal object SubagentSessionStore {
     }
 
     fun create(conversationKey: String, profile: SubagentProfile): Entry = synchronized(lock) {
-        val bucket = buckets.getOrPut(conversationKey) { ConversationBucket() }
+        val bucket = bucket(conversationKey)
         val id = "sub_${bucket.sequence.incrementAndGet()}"
         val entry = Entry(subagentId = id, profile = profile, running = AtomicBoolean(true))
         bucket.entries[id] = entry
+        persist(conversationKey, bucket)
         entry
     }
 
     fun get(conversationKey: String, subagentId: String): Entry? = synchronized(lock) {
-        buckets[conversationKey]?.entries?.get(subagentId)
+        bucket(conversationKey).entries[subagentId]
     }
 
     fun complete(
@@ -56,7 +78,15 @@ internal object SubagentSessionStore {
             val entry = buckets[conversationKey]?.entries?.get(subagentId) ?: return
             entry.history = boundedHistory
             entry.running.set(false)
+            persist(conversationKey, bucket(conversationKey))
         }
+    }
+
+    fun checkpoint(conversationKey: String, subagentId: String, history: List<AgentModelClient.ConversationMessage>) = synchronized(lock) {
+        val bucket = bucket(conversationKey)
+        val entry = bucket.entries[subagentId] ?: return@synchronized
+        entry.history = boundHistory(history)
+        persist(conversationKey, bucket)
     }
 
     fun releaseRunning(conversationKey: String, subagentId: String) {
@@ -69,6 +99,7 @@ internal object SubagentSessionStore {
         if (conversationKey.isBlank()) return
         synchronized(lock) {
             buckets.remove(conversationKey)
+        persistence?.clear(conversationKey)
         }
     }
 

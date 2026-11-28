@@ -36,6 +36,17 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                 ),
             ),
             ToolGroupUi(
+                id = "work", title = "持久任务与项目",
+                tools = listOf(
+                    ToolItemUi("task_control", "任务状态与验收", "保存步骤和真实证据，核实中断动作，完成任务。"),
+                    ToolItemUi("project_context", "项目规则", "读取用户绑定项目的分层 AGENTS.md。"),
+                    ToolItemUi("change_set", "变更集", "查看差异，按用户请求安全撤销文件修改。"),
+                    ToolItemUi("project_history", "授权会话历史", "仅检索用户逐一授权的项目会话，支持来源与分页。"),
+                    ToolItemUi("project_memory", "项目记忆", "按项目检索带版本和来源的知识。"),
+                    ToolItemUi("task_schedule", "自动任务提议", "定时或通知事件目标由用户明确启用。"),
+                ),
+            ),
+            ToolGroupUi(
                 id = "web",
                 title = context.getString(R.string.state_web_browsing_e56105),
                 tools = listOf(

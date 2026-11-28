@@ -12,6 +12,9 @@ class AgentNotificationHistoryService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         record(sbn)
+        val extras = sbn.notification.extras
+        io.github.mangi.eta.agent.work.WorkAutomation.enqueueNotification(this, sbn.packageName,
+            extras.getCharSequence(Notification.EXTRA_TITLE).toString() + " " + extras.getCharSequence(Notification.EXTRA_TEXT).toString(), sbn.postTime)
     }
 
     override fun onListenerConnected() {

@@ -561,6 +561,11 @@ fun AgentAppRoot(
                     state = toolsState,
                     onAction = { action ->
                         when (action) {
+                            is AgentToolsAction.ResumeWorkTask -> {
+                                requestExecutionNotifications()
+                                navigator.popToHome()
+                                agentState.resumeWorkTask(action.id, action.reply)
+                            }
                             AgentToolsAction.NavigateBack -> popRoute()
                             AgentToolsAction.OpenBrowser -> openConversationBrowser()
                             AgentToolsAction.OpenWebToolsSettings -> pushRoute(AppRoute.WebToolsSettings)

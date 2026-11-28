@@ -141,9 +141,18 @@ internal class McpToolExecutor(
     private fun adaptResult(tool: McpRunTool, result: JSONObject): AgentModelClient.ToolResult {
         val resultType = result.optString("resultType")
         if (resultType == "input_required") {
-            return failure(
-                code = "MCP_INPUT_REQUIRED_UNSUPPORTED",
-                message = "当前版本暂不支持 MCP 工具在执行中请求补充输入",
+            val encoded = result.toString()
+            val continuation = io.github.mangi.eta.agent.work.McpContinuation.contract(result) { requested ->
+                snapshot.tools.firstOrNull { it.server.id == tool.server.id && it.definition.name == requested }?.modelName
+            }
+            return AgentModelClient.ToolResult(
+                content = JSONObject().put("ok", false).put("code", "MCP_INPUT_REQUIRED").put("status", "awaiting_user")
+                    .put("message", result.optString("message", "远程工具需要用户补充输入，请在任务中心查看请求后回复。"))
+                    .put("request", if (encoded.length <= 16000) result else JSONObject().put("truncated", true))
+                    .put("continuation", continuation ?: JSONObject.NULL)
+                    .put("resume_policy", "Only follow an explicit server continuation contract; never blindly replay tools/call.")
+                    .toString(),
+                sensitive = true,
             )
         }
         if (tool.server.lastProtocolVersion == McpProtocolMode.LATEST && resultType != "complete") {

@@ -1608,4 +1608,10 @@
   <string name="plan_pending">Pending</string>
   <string name="plan_in_progress">In progress</string>
   <string name="plan_completed">Completed</string>
+  <string name="tool_task_control">Task status and verification</string>
+  <string name="tool_project_context">Project instructions</string>
+  <string name="tool_change_set">File change set</string>
+  <string name="tool_project_memory">Project memory</string>
+  <string name="tool_project_history">Authorized conversation history</string>
+  <string name="tool_task_schedule">Scheduled task proposal</string>
 </resources>

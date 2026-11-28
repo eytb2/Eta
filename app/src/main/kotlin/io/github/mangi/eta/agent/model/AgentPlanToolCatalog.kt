@@ -11,6 +11,13 @@ internal object AgentPlanToolCatalog {
                 .put("step", JSONObject().put("type", "string").put("minLength", 1).put("maxLength", 300))
                 .put("status", JSONObject().put("type", "string")
                     .put("enum", JSONArray(listOf("pending", "in_progress", "completed")))))
+            .also { schema -> schema.getJSONObject("properties")
+                .put("id", JSONObject().put("type", "string").put("description", "稳定步骤 id；省略时由 Runtime 生成"))
+                .put("criteria", JSONObject().put("type", "string").put("description", "可检查的验收条件"))
+                .put("depends_on", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")).put("description", "前置步骤 id，不允许循环"))
+                .put("evidence_ids", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))
+                    .put("description", "completed 步骤引用的成功工具 evidence_id，持久任务中不能为空"))
+            }
             .put("required", JSONArray(listOf("step", "status")))
         val parameters = JSONObject().put("type", "object")
             .put("properties", JSONObject()

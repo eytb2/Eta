@@ -32,6 +32,15 @@ internal class ShellFileToolBackend(
         } else absolute
     }
 
+    override fun delete(path: String, expectedRevision: String, expectedSha256: String) {
+        val resolved = resolve(path)
+        val current = stat(resolved)
+        if (current.kind != FileToolKind.FILE || current.revision != expectedRevision) fail("FILE_CHANGED", "文件已变化，未删除")
+        require(expectedSha256.matches(Regex("[a-f0-9]{64}")))
+        val quoted = shellQuote(resolved)
+        run("[ ! -L $quoted ] && [ -f $quoted ] && [ \"${'$'}(sha256sum -- $quoted | cut -d ' ' -f1)\" = '${expectedSha256}' ] || exit 41; rm -- $quoted", maxOutputBytes = 1024)
+    }
+
     override fun stat(path: String): FileToolStat {
         val result = run(statScript(shellQuote(path)), maxOutputBytes = MAX_STAT_BYTES)
         return parseStat(path, decode(result.output))
@@ -143,7 +152,7 @@ internal class ShellFileToolBackend(
         }
         val quoted = shellQuote(path)
         val parent = shellQuote(File(path).parent ?: "/")
-        expectedRevision?.let {
+        expectedRevision?.takeUnless { it == "missing" }?.let {
             if (stat(path).revision != it) fail("FILE_CHANGED", "文件已变化，请重新读取后编辑")
         }
         val hashCheck = expectedSha256?.let {
@@ -154,7 +163,8 @@ internal class ShellFileToolBackend(
         run(
             "mkdir -p -- $parent || exit 43; " +
                 "if [ -e $quoted ] && [ ! -f $quoted ]; then exit 42; fi; " +
-                hashCheck + "cat ${if (append) ">>" else ">"} $quoted",
+                (if (expectedRevision == "missing") "[ ! -e $quoted ] && [ ! -L $quoted ] || exit 44; set -C; " else "") +
+                hashCheck + "cat ${if (append && expectedRevision != "missing") ">>" else ">"} $quoted",
             stdin = bytes,
             maxOutputBytes = 8192,
         )

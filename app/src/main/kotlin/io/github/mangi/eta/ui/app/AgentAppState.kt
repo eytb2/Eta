@@ -1422,6 +1422,22 @@ internal class AgentAppState(
         },
     )
 
+    fun resumeWorkTask(id: String, reply: String) {
+        scope.launch {
+            val task = withContext(Dispatchers.IO) { io.github.mangi.eta.agent.work.WorkStore.open(appContext).get(id) } ?: return@launch
+            val conversation = task.optString("conversation")
+            if (conversation !in conversationsById) {
+                Toast.makeText(appContext, "原会话已不可用，任务仍保存在任务中心", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            selectConversation(conversation)
+            conversationSelectionJob?.join()
+            if (selectedConversationId == conversation && !conversationLoadFailed) {
+                sendCurrentMessage("[[eta-task:$id]] " + reply.ifBlank { "继续原任务；先核实未确认动作，勿自动重放。" })
+            }
+        }
+    }
+
     fun sendCurrentMessage(submittedText: String? = null) {
         submitOrQueueCurrentMessage(submittedText = submittedText, immediateInterrupt = false)
     }

@@ -82,9 +82,11 @@ internal data class AskQuestionItem(
 internal object AskQuestionTool {
 
     fun isAwaitingUser(toolName: String, result: String): Boolean =
-        toolName == AgentToolDisplayPayload.TOOL_ASK_QUESTION && runCatching {
+        runCatching {
             val json = JSONObject(result)
-            json.optBoolean("ok") && json.optString("status") == "awaiting_user"
+            json.optString("status") == "awaiting_user" &&
+                ((toolName == AgentToolDisplayPayload.TOOL_ASK_QUESTION && json.optBoolean("ok")) ||
+                    json.optString("code") in setOf("APPROVAL_REQUIRED", "MCP_INPUT_REQUIRED"))
         }.getOrDefault(false)
 
     private const val MAX_QUESTIONS = 4

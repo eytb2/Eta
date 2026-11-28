@@ -13,7 +13,7 @@ import org.junit.Test
 class AgentToolRequirementsTest {
     @Test
     fun everyRegisteredToolHasExactlyOneRequirement() {
-        val tools = catalog(root = true).also { CharacterMemoryTools.appendSchemas(it) }
+        val tools = catalog(root = true).also { CharacterMemoryTools.appendSchemas(it); io.github.mangi.eta.agent.work.WorkTools.appendSchemas(it) }
         val executionOnly = setOf("input_text", "replace_text", "clear_text", "paste_text")
         assertEquals(AgentToolRequirements.toolNames - executionOnly, tools.names())
         executionOnly.forEach { name -> assertFalse("$name 仅保留执行兼容，不再向模型暴露", name in tools.names()) }

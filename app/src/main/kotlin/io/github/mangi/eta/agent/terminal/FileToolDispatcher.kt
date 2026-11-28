@@ -10,6 +10,11 @@ internal object FileToolDispatcher {
         if ("://" in path) throw FileToolException("UNSUPPORTED_FILE_REFERENCE", "请使用已授权的文件系统路径；文档 URI 需先导入，导入路径对应副本")
         val revision = args.optString("expected_revision").takeIf(String::isNotBlank)
         return when (name) {
+            "delete_file" -> {
+                val resolved = backend.resolve(args.requiredText("path"))
+                backend.delete(resolved, args.requiredText("expected_revision"), args.requiredText("expected_sha256"))
+                JSONObject().put("ok", true).put("path", resolved).toString()
+            }
             "stat_file" -> operations.statFile(args.requiredText("path"))
             "read_file" -> operations.readFile(
                 path = args.requiredText("path"),
@@ -19,7 +24,7 @@ internal object FileToolDispatcher {
                 maxLines = args.optInt("max_lines", 200),
                 expectedRevision = revision,
             )
-            "write_file" -> operations.writeFile(args.requiredText("path"), args.requiredText("content"), args.optBoolean("append", false), revision)
+            "write_file" -> operations.writeFile(args.requiredText("path"), args.requiredText("content"), args.optBoolean("append", false), revision, args.optString("expected_sha256").takeIf(String::isNotBlank))
             "edit_file" -> operations.editFile(args.requiredText("path"), args.requiredText("old_text"), args.requiredText("new_text"), args.optBoolean("replace_all", false), revision)
             "list_directory" -> operations.listDirectory(path, args.optBoolean("show_hidden", false), args.optInt("limit", 80), args.optInt("offset", 0), revision)
             "glob_files" -> operations.globFiles(path, args.requiredText("pattern"), args.optInt("limit", 80), args.optString("cursor").takeIf(String::isNotEmpty), args.optBoolean("include_hidden", false))

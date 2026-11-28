@@ -91,6 +91,12 @@ internal fun toolDisplayNameResource(name: String): Int? = when (name) {
     "inspect_app" -> R.string.tool_inspect_app
     "ask_question" -> R.string.tool_ask_question
     "update_plan" -> R.string.tool_update_plan
+    "task_control" -> R.string.tool_task_control
+    "project_context" -> R.string.tool_project_context
+    "change_set" -> R.string.tool_change_set
+    "project_memory" -> R.string.tool_project_memory
+    "project_history" -> R.string.tool_project_history
+    "task_schedule" -> R.string.tool_task_schedule
     "edit_file" -> R.string.tool_edit_file
     "stat_file" -> R.string.tool_stat_file
     "glob_files" -> R.string.tool_glob_files

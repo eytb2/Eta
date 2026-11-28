@@ -33,6 +33,7 @@ internal interface FileToolBackend {
     val identity: String
     fun checkActive() = Unit
     fun resolve(path: String): String
+    fun delete(path: String, expectedRevision: String, expectedSha256: String) { throw FileToolException("DELETE_UNAVAILABLE", "当前文件后端不支持安全删除") }
     fun stat(path: String): FileToolStat
     fun readBytes(path: String, offset: Long, limit: Int): ByteArray
 

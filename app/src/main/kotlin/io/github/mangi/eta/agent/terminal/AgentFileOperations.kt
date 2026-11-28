@@ -113,10 +113,10 @@ internal class AgentFileOperations(private val backend: FileToolBackend) {
             .put("stop_reason", when { !hasMore -> "eof"; outputLimited -> "output_limit"; else -> "entry_limit" })
     }
 
-    fun writeFile(path: String, content: String, append: Boolean = false, expectedRevision: String? = null): String =
+    fun writeFile(path: String, content: String, append: Boolean = false, expectedRevision: String? = null, expectedSha256: String? = null): String =
         fileToolOperation("write_file") {
             val bytes = encodeBounded(content)
-            val result = backend.write(backend.resolve(path), bytes, append, expectedRevision)
+            val result = backend.write(backend.resolve(path), bytes, append, expectedRevision, expectedSha256)
             base("write_file").put("path", result.stat.path).put("revision", result.stat.revision)
                 .put("mode", if (append) "append" else "overwrite").put("bytes_written", bytes.size)
                 .put("size_bytes", result.stat.sizeBytes).put("atomic", result.atomic)

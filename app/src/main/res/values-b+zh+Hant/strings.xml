@@ -1456,4 +1456,10 @@
   <string name="plan_pending">待處理</string>
   <string name="plan_in_progress">進行中</string>
   <string name="plan_completed">已完成</string>
+  <string name="tool_task_control">任務狀態與驗收</string>
+  <string name="tool_project_context">專案規則</string>
+  <string name="tool_change_set">檔案變更集</string>
+  <string name="tool_project_memory">專案記憶</string>
+  <string name="tool_project_history">授權對話歷史</string>
+  <string name="tool_task_schedule">自動任務提議</string>
 </resources>

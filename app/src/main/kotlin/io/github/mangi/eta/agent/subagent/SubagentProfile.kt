@@ -19,7 +19,7 @@ internal data class SubagentProfile(
     val whenToUse: String,
     val toolHighlights: List<String>,
     val roleInstruction: String,
-    private val allowWriteFilesAndTerminal: Boolean = false,
+    val allowWriteFilesAndTerminal: Boolean = false,
     val builtin: Boolean = true,
     val override: Boolean = false,
     val explicitTools: Set<String>? = null,

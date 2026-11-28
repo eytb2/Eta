@@ -111,6 +111,8 @@ internal object AgentModelClient {
         rewriteReply: Boolean = false,
         assistantScreenContext: String = "",
         toolFilter: ((JSONArray) -> JSONArray)? = null,
+        workContext: String = "",
+        beforeRound: () -> Unit = {},
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
         onTranscript: (List<ConversationMessage>) -> Unit = {},
         onContextWindowDetected: (Int) -> Unit = {},
@@ -129,6 +131,10 @@ internal object AgentModelClient {
             roleplayContext = roleplayContext,
             executionContext = executionContext,
         )
+        if (workContext.isNotBlank() && !rewriteReply && !compactOnly) {
+            messages.put(0, JSONObject(messages.getJSONObject(0).toString()).put("content",
+                messages.getJSONObject(0).optString("content") + "\n" + workContext))
+        }
         if (rewriteReply) {
             messages.put(messages.length() - 1, AgentConversationCodec.userTextMessage(
                 "请只改写下面这条角色回复，保持已有事实与实际工具结果，以当前角色设定改善表达。" +
@@ -190,7 +196,9 @@ internal object AgentModelClient {
                     config, skillContext, memoryContext, capabilities.rootAvailable, roleplayContext, executionContext,
                 )
                 for (index in 0 until systemMessages.length()) {
-                    messages.put(index, systemMessages.getJSONObject(index))
+                    val system = systemMessages.getJSONObject(index)
+                    if (index == 0 && workContext.isNotBlank()) system.put("content", system.optString("content") + "\n" + workContext)
+                    messages.put(index, system)
                 }
                 promptRootAvailable = capabilities.rootAvailable
                 publishedTools = toolsFor(capabilities)
@@ -206,6 +214,7 @@ internal object AgentModelClient {
             return publishedTools
         }
         val loop = AgentLoop(
+            beforeRound = beforeRound,
             transcript = transcript,
             systemCount = systemCount,
             operationId = operationId,

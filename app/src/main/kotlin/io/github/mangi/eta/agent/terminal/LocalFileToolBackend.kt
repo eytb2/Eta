@@ -36,6 +36,14 @@ internal class LocalFileToolBackend(
         return candidate.path
     }
 
+    override fun delete(path: String, expectedRevision: String, expectedSha256: String) = synchronized(writeLock) {
+        val target = File(resolve(path)).toPath()
+        val stat = metadata(target)
+        if (stat.kind != FileToolKind.FILE) throw FileToolException("NOT_REGULAR_FILE", "只能删除普通文件")
+        verifyExpected(target, stat, expectedRevision, expectedSha256)
+        Files.delete(target)
+    }
+
     override fun stat(path: String): FileToolStat = metadata(File(resolve(path)).toPath())
 
     override fun readBytes(path: String, offset: Long, limit: Int): ByteArray {
@@ -110,6 +118,16 @@ internal class LocalFileToolBackend(
         Files.createDirectories(target.parent)
         // 创建父目录后再次解析，防止已有符号链接把写入引向允许根之外。
         if (File(resolve(path)).toPath() != target) throw FileToolException("FILE_CHANGED", "写入目标已变化")
+        if (expectedRevision == "missing") {
+            try {
+                java.nio.channels.FileChannel.open(target, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE).use { channel ->
+                    val buffer = java.nio.ByteBuffer.wrap(bytes)
+                    while (buffer.hasRemaining()) { checkActive(); channel.write(buffer) }
+                    channel.force(true)
+                }
+            } catch (_: java.nio.file.FileAlreadyExistsException) { throw FileToolException("FILE_CHANGED", "文件已被其他操作创建，本次未覆盖") }
+            return@synchronized FileToolWriteResult(metadata(target), atomic = false)
+        }
         if (append) {
             checkActive()
             FileOutputStream(target.toFile(), true).use { output ->
@@ -161,7 +179,7 @@ internal class LocalFileToolBackend(
     }
 
     private fun verifyExpected(path: Path, current: FileToolStat?, revision: String?, sha256: String?) {
-        if (revision != null && current?.revision != revision) throw FileToolException("FILE_CHANGED", "文件已变化，本次未写入")
+        if ((revision == "missing" && current != null) || (revision != null && revision != "missing" && current?.revision != revision)) throw FileToolException("FILE_CHANGED", "文件已变化，本次未写入")
         if (sha256 != null) {
             if (current == null || current.sizeBytes > MAX_WRITE_BYTES) throw FileToolException("FILE_CHANGED", "文件已变化，本次未写入")
             val digest = MessageDigest.getInstance("SHA-256")

@@ -74,6 +74,11 @@ fun AgentToolsScreen(
     onAction: (AgentToolsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showWorkCenter by remember { mutableStateOf(false) }
+    if (showWorkCenter) io.github.mangi.eta.ui.components.WorkCenterDialog(
+        onDismiss = { showWorkCenter = false },
+        onResume = { id, reply -> onAction(AgentToolsAction.ResumeWorkTask(id, reply)) },
+    )
     val context = LocalContext.current
     remember(context.applicationContext) {
         Prefs.initLocal(context)
@@ -156,6 +161,10 @@ fun AgentToolsScreen(
                 modifier = modifier,
                 listState = if (showAll) allListState else currentListState,
             ) {
+                item(key = "work-center") {
+                    Text("任务中心 · 项目 / 授权 / 变更 / 定时任务", color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().clickable { showWorkCenter = true }.padding(16.dp))
+                }
                 item(key = "capability-view") {
                     CouiChipTabs(
                         items = tabs,
@@ -228,6 +237,10 @@ fun AgentToolsScreen(
                 modifier = modifier,
                 listState = if (showAll) allListState else currentListState,
             ) {
+                item(key = "work-center") {
+                    Text("任务中心 · 项目 / 授权 / 变更 / 定时任务", color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().clickable { showWorkCenter = true }.padding(16.dp))
+                }
                 item(key = "capability-view") {
                     TabRow(
                         tabs = listOf(

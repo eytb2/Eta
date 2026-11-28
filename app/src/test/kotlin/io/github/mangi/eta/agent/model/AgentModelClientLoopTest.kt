@@ -54,6 +54,49 @@ class AgentModelClientLoopTest {
     }
 
     @Test
+    fun approvalWaitStopsFurtherToolsAndDoesNotConsumeAnExtraModelCall() {
+        val provider = ScriptedProvider(assistant(finishReason = "tool_calls", toolCalls = listOf(
+            toolCall("approval", "get_current_context", "{}"), toolCall("later", "get_current_context", "{}"),
+        )))
+        var calls = 0
+        val result = AgentModelClient.complete(modelConfig(), "run", AgentModelClient.ToolExecutor {
+            calls++; AgentModelClient.ToolResult("""{"ok":false,"code":"APPROVAL_REQUIRED","status":"awaiting_user"}""")
+        }, provider = provider)
+        assertEquals(1, calls); assertEquals(1, provider.requests.size)
+        assertTrue(result.content.contains("任务中心"))
+    }
+
+    @Test
+    fun newDirectoryRulesStopTheRestOfTheBatchBeforeAnyWrite() {
+        val provider = ScriptedProvider(
+            assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("rules", "get_current_context", "{}"), toolCall("later", "get_current_context", "{}"))),
+            assistant(content = "已读取新规则", finishReason = "stop"),
+        )
+        var calls = 0
+        AgentModelClient.complete(modelConfig(), "run", AgentModelClient.ToolExecutor {
+            calls++; AgentModelClient.ToolResult("""{"ok":true,"code":"PROJECT_INSTRUCTIONS_UPDATED","action_executed":false}""")
+        }, provider = provider)
+        assertEquals(1, calls); assertEquals(2, provider.requests.size)
+    }
+
+    @Test
+    fun independentFileReadsExecuteConcurrentlyButKeepProtocolResultOrder() {
+        val provider = ScriptedProvider(
+            assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("first", "stat_file", "{}"), toolCall("second", "stat_file", "{}"))),
+            assistant(content = "done", finishReason = "stop"),
+        )
+        val started = java.util.concurrent.CountDownLatch(2)
+        AgentModelClient.complete(modelConfig().copy(terminalTools = true), "read", AgentModelClient.ToolExecutor {
+            started.countDown()
+            assertTrue("Both independent reads must start before either finishes", started.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            AgentModelClient.ToolResult("""{"ok":true}""")
+        }, provider = provider)
+        val history = provider.requests.last()
+        val ids = (0 until history.length()).map(history::getJSONObject).filter { it.optString("role") == "tool" }.map { it.optString("tool_call_id") }
+        assertEquals(listOf("first", "second"), ids)
+    }
+
+    @Test
     fun rootProbeStatesKeepThePrefixStableUntilGrantActuallyChanges() {
         var root = RootAccessState(isChecking = true)
         val calls = mutableListOf<String>()

@@ -41,6 +41,8 @@ internal object AgentSensitiveToolPolicy {
         "search_wechat_chat_images",
         "read_image",
         "set_setting",
+        "project_memory",
+        "project_history",
         "memory_get",
         "memory_write",
         "character_memory_get",

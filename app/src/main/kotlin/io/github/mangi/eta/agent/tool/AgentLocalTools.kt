@@ -74,6 +74,8 @@ internal class AgentLocalTools(
     private val context: Context,
     private val logger: AgentLogger,
     private val browserRunId: String = "",
+    private val projectFileRoot: ((String) -> String?)? = null,
+    private val protectedFileRoots: ((String) -> List<String>)? = null,
     private val browserToolsEnabled: () -> Boolean = {
         Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS)
     },
@@ -157,6 +159,8 @@ internal class AgentLocalTools(
         logger = logger,
         rootAvailable = rootAvailable,
         executionContext = terminalExecutionContext,
+        projectFileRoot = projectFileRoot,
+        protectedFileRoots = protectedFileRoots,
         backgroundJobs = io.github.mangi.eta.agent.terminal.TerminalRuntime.backgroundJobs(context),
         detachedSupervisor = DetachedTaskSupervisor(
             logger = logger,
@@ -306,7 +310,7 @@ internal class AgentLocalTools(
                     if (toolCall.name == "terminal" && args.optString("action").equals("check_root", ignoreCase = true)) checkRoot()
                     else terminalController.executeTool(toolCall.name, args)
                 })
-                in AgentFileToolCatalog.names -> fileToolResult(
+                "delete_file", in AgentFileToolCatalog.names -> fileToolResult(
                     toolCall.name,
                     terminalTool { terminalController.fileTool(toolCall.name, args) },
                 )

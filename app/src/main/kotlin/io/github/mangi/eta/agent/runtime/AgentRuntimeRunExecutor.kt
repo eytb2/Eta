@@ -86,6 +86,8 @@ internal class AgentRuntimeRunExecutor(
         var response: AgentModelClient.ModelResponse.Text? = null
         var cancelled = false
         var checkpointRecorder: AgentRunCheckpointRecorder? = null
+        var work: io.github.mangi.eta.agent.work.WorkSession? = null
+        val projectHistoryReaders = mutableMapOf<String, ConversationHistoryTool>()
         val timing = AgentRunTiming(AndroidAgentLogger)
 
         // 失败清理需要在 try 外拿到会话 id。
@@ -130,6 +132,26 @@ internal class AgentRuntimeRunExecutor(
             val conversationId = uiPayload?.conversationId
                 ?.takeIf { it.isNotBlank() }
             memoryConversationId = conversationId
+            if (request.operation == AgentRuntimeWire.OP_CHAT) {
+                io.github.mangi.eta.agent.subagent.SubagentSessionStore.initialize(java.io.File(appContext.noBackupFilesDir, "subagent-contexts"))
+                work = io.github.mangi.eta.agent.work.WorkSession(
+                    io.github.mangi.eta.agent.work.WorkStore.open(appContext),
+                    conversationId ?: request.effectiveModelSessionId, request.runId, request.prompt,
+                    enabled = { name -> Prefs.isToolEnabled(name) && (name != "project_memory" || runBlocking { AgentMemoryRepository.isEnabled() }) },
+                    filesAvailable = request.config.terminalTools && currentPermissions().terminalTools,
+                    cancelSchedule = { id -> io.github.mangi.eta.agent.work.WorkAutomation.cancel(appContext, id) },
+                    readHistory = { owner, args ->
+                        require(projectHistoryReaders.size < 16 || owner in projectHistoryReaders) { "单次最多读取 16 个授权会话" }
+                        val reader = projectHistoryReaders.getOrPut(owner) {
+                            ConversationHistoryTool {
+                                val saved = runBlocking { EtaDatabase.get(appContext).conversationDao().contextCheckpoint(owner) }
+                                AgentConversationCodec.decodeTranscript(saved?.journalJson).ifEmpty { AgentConversationCodec.decodeTranscript(saved?.historyJson) }
+                            }
+                        }
+                        reader.execute(AgentModelClient.ToolCall("project-history", "conversation_history", args.toString()))
+                    },
+                )
+            }
             val roleplayContext = conversationId?.let { id ->
                 runBlocking { RoleplayRunContext.resolve(appContext, id, contextWindow, memoryEnabled) }
             }
@@ -189,6 +211,8 @@ internal class AgentRuntimeRunExecutor(
                 context = appContext,
                 logger = AndroidAgentLogger,
                 browserRunId = request.runId,
+                projectFileRoot = { env -> work?.fileRoot(env) },
+                protectedFileRoots = { env -> work?.protectedRoots(env).orEmpty() },
                 browserSession = BrowserSessionRegistry.get(browserKey),
                 guiControl = guiRun,
                 browserToolsEnabled = {
@@ -282,6 +306,8 @@ internal class AgentRuntimeRunExecutor(
             val subagentAllowed = {
                 request.config.subagentTools && currentPermissions().subagentTools
             }
+            work?.attach(routingExecutor)
+            val workContext = work?.initializeContext().orEmpty()
             val subagentExecutor = SubagentExecutor(
                 conversationKey = browserKey,
                 parentController = runController,
@@ -292,7 +318,10 @@ internal class AgentRuntimeRunExecutor(
                     AgentRuntimePolicy.constrain(rawSubagentConfig, currentPermissions())
                 },
                 capabilitiesProvider = { AgentToolCapabilities.capture(appContext) },
-                baseToolExecutor = routingExecutor,
+                baseToolExecutor = work?.wrap(routingExecutor) ?: routingExecutor,
+                workContext = workContext,
+                workBudget = work?.budget,
+                executorForChild = { id -> work?.wrap(routingExecutor, actor = id) ?: routingExecutor },
                 skillContext = skillContext,
                 memoryContext = memoryContext,
                 mcpTools = mcpTools,
@@ -308,6 +337,7 @@ internal class AgentRuntimeRunExecutor(
                 },
             )
             val runTools = JSONArray(mcpTools.toString()).also { tools ->
+                if (work != null) io.github.mangi.eta.agent.work.WorkTools.appendSchemas(tools)
                 if (subagentAllowed()) AgentSubagentToolCatalog.appendSchemas(tools)
                 if (historyTool != null) tools.put(AgentConversationToolCatalog.schema())
                 if (characterMemoryTools != null && memoryEnabled) {
@@ -392,7 +422,9 @@ internal class AgentRuntimeRunExecutor(
                 },
                 prompt = request.prompt,
                 assistantScreenContext = request.assistantScreenContext,
-                toolExecutor = runToolExecutor,
+                toolExecutor = work?.wrap(runToolExecutor) ?: runToolExecutor,
+                workContext = workContext,
+                beforeRound = { work?.check() },
                 images = request.images,
                 history = request.history,
                 runController = runController,
@@ -401,6 +433,7 @@ internal class AgentRuntimeRunExecutor(
                 additionalTools = runTools,
                 executionContext = executor.terminalExecutionContext,
             ) { event ->
+                work?.event(event)
                 timing.accept(event)
                 acceptEvent(
                     session,
@@ -475,6 +508,9 @@ internal class AgentRuntimeRunExecutor(
             runCatching { browserBinding?.close() }
         }
 
+        runCatching { work?.finish(result.ok, result.error.orEmpty()) }.onFailure {
+            AndroidAgentLogger.error("Persistent task completion write failed: type=${it.safeLogType()}")
+        }
         if (cancelled && session.isTerminal) {
             runCatching {
                 persistArtifacts(snapshotRequest(request), result, snapshotArchivedEvents(archivedEvents))

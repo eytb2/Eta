@@ -1588,4 +1588,10 @@
   <string name="plan_pending">待处理</string>
   <string name="plan_in_progress">进行中</string>
   <string name="plan_completed">已完成</string>
+  <string name="tool_task_control">任务状态与验收</string>
+  <string name="tool_project_context">项目规则</string>
+  <string name="tool_change_set">文件变更集</string>
+  <string name="tool_project_memory">项目记忆</string>
+  <string name="tool_project_history">授权会话历史</string>
+  <string name="tool_task_schedule">自动任务提议</string>
 </resources>

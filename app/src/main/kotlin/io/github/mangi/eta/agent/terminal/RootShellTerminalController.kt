@@ -23,6 +23,8 @@ internal class RootShellTerminalController(
     },
     private val rootAvailable: () -> Boolean = { TerminalRuntime.rootAvailable },
     executionContext: TerminalExecutionContext? = null,
+    private val projectFileRoot: ((String) -> String?)? = null,
+    private val protectedFileRoots: ((String) -> List<String>)? = null,
 ) : AutoCloseable {
     private companion object {
         const val USER_STORAGE = "/storage/emulated/0"
@@ -616,7 +618,9 @@ internal class RootShellTerminalController(
                     )
                 }
             }
-            FileToolDispatcher.execute(backend, name, args)
+            val root = projectFileRoot?.invoke(backend.environment)
+            val confined = if (root != null) io.github.mangi.eta.agent.work.ProjectFileBackend(backend, root, protectedFileRoots?.invoke(backend.environment).orEmpty()) else backend
+            FileToolDispatcher.execute(confined, name, args)
         } catch (failure: FileToolException) {
             errorJson(failure.code, failure.message ?: "文件操作失败")
         } catch (_: IllegalArgumentException) {

@@ -112,7 +112,12 @@ internal fun iconForTool(toolId: String): ImageVector = when (toolId) {
     "get_setting", "set_setting" -> Icons.Rounded.Settings
     "inspect_app", "app_state_control" -> Icons.Rounded.AdminPanelSettings
     "ask_question" -> Icons.AutoMirrored.Rounded.HelpOutline
-    "update_plan" -> Icons.Rounded.Check
+    "update_plan", "task_control" -> Icons.Rounded.Check
+    "project_context" -> Icons.Rounded.FolderOpen
+    "change_set" -> Icons.Rounded.FindReplace
+    "project_memory" -> Icons.Rounded.Psychology
+    "project_history" -> Icons.AutoMirrored.Rounded.ManageSearch
+    "task_schedule" -> Icons.Rounded.Alarm
     "get_logcat" -> Icons.Rounded.Description
     "get_current_location", "search_saved_places" -> Icons.Rounded.LocationOn
     "get_health_summary" -> Icons.Rounded.MonitorHeart

@@ -42,6 +42,7 @@ internal class AgentLoop(
     initialSupplementIndex: Int = 0,
     /** 溢出报错里检测到服务商真实上下文窗口时回调（用于自动回填模型配置）。 */
     private val onContextWindowDetected: (Int) -> Unit = {},
+    private val beforeRound: () -> Unit = {},
 ) {
     data class Result(
         val content: String,
@@ -54,6 +55,7 @@ internal class AgentLoop(
         val result: AgentModelClient.ToolResult,
     )
 
+    private val PARALLEL_READ_TOOLS = setOf("read_file", "stat_file", "list_directory", "glob_files", "grep_files")
     private var availableToolNames = emptySet<String>()
     private val accumulatedReasoning = StringBuilder()
     private val sensitiveToolCallIds = linkedSetOf<String>()
@@ -100,6 +102,7 @@ internal class AgentLoop(
         var round = 1
 
         while (true) {
+            beforeRound()
             runController.throwIfCancelled()
             if (purpose.allowsTools) appendPendingSteeringMessage()
 
@@ -277,7 +280,13 @@ internal class AgentLoop(
                         round += 1
                         continue
                     }
-                    val content = "请在问题卡片中选择后继续，也可以直接输入补充说明。"
+                    val waiting = outcomes.first { io.github.mangi.eta.agent.tool.AskQuestionTool.isAwaitingUser(it.call.name, it.result.content) }
+                    val pending = runCatching { JSONObject(waiting.result.content) }.getOrNull()
+                    val content = when (pending?.optString("code")) {
+                        "APPROVAL_REQUIRED" -> "任务已等待授权。请在工具页的任务中心审阅精确调用后批准并继续。"
+                        "MCP_INPUT_REQUIRED" -> "远程工具需要补充输入，已保存等待状态。请查看任务中心的请求并回复；不会自动重放原调用。"
+                        else -> "请在问题卡片中选择后继续，也可以直接输入补充说明。"
+                    }
                     appendMessage(JSONObject().put("role", "assistant").put("content", content))
                     publishTranscript()
                     onEvent(AgentEvent.RunFinished(round = round, contentChars = content.length))
@@ -393,12 +402,23 @@ internal class AgentLoop(
         var index = 0
         while (index < toolCalls.size) {
             val current = toolCalls[index]
+            if (outcomes.any { runCatching { JSONObject(it.result.content).optString("code") == "PROJECT_INSTRUCTIONS_UPDATED" }.getOrDefault(false) }) {
+                outcomes += rejectedToolOutcome(round, current, "PROJECT_INSTRUCTIONS_UPDATED", "目录规则已更新，后续调用未执行；请先读取新规则，再重新规划。")
+                index += 1
+                continue
+            }
             if (outcomes.any { io.github.mangi.eta.agent.tool.AskQuestionTool.isAwaitingUser(it.call.name, it.result.content) }) {
                 outcomes += rejectedToolOutcome(round, current, "AWAITING_USER_INPUT", "正在等待用户回答问题卡片，本次调用未执行。收到用户回答后再重新规划。")
                 index += 1
                 continue
             }
-            if (current.name == AgentSubagentToolCatalog.TOOL_NAME && current.name in availableToolNames) {
+            if (current.name in PARALLEL_READ_TOOLS && current.name in availableToolNames) {
+                val batch = mutableListOf<AgentModelClient.ToolCall>()
+                while (index < toolCalls.size && batch.size < 4 && toolCalls[index].name in PARALLEL_READ_TOOLS && toolCalls[index].name in availableToolNames) {
+                    batch += toolCalls[index++].copy(round = round)
+                }
+                outcomes += if (batch.size == 1) listOf(executeTool(round, batch.single())) else executeParallelSubagents(round, batch)
+            } else if (current.name == AgentSubagentToolCatalog.TOOL_NAME && current.name in availableToolNames) {
                 val parallelBatch = mutableListOf<AgentModelClient.ToolCall>()
                 while (
                     index < toolCalls.size &&

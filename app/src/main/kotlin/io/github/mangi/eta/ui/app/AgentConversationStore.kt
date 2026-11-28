@@ -339,6 +339,13 @@ internal object AgentConversationStore {
     ): Map<String, List<SearchMatchSnippet>> =
         ConversationSearchRepository.searchMatches(context, query, matchingNoticeCodes.map { it.wireValue })
 
+    /** Compatibility projection retained for callers that only need matching conversation IDs. */
+    suspend fun searchConversationIds(
+        context: Context,
+        query: String,
+        matchingNoticeCodes: List<SystemNoticeCode> = emptyList(),
+    ): Set<String> = searchConversationMatches(context, query, matchingNoticeCodes).keys
+
     fun unloadConversation(state: AgentChatHomeUiState): AgentChatHomeUiState = state.copy(
         messages = listOfNotNull(state.messages.lastOrNull()?.let { message -> when (message) {
             is UserMessageUi -> message.copy(content = message.content.take(256), images = emptyList())
