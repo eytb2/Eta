@@ -24,7 +24,7 @@ hiddenApiBypass = "6.1"
 room = "2.8.5"
 junit = "4.13.2"
 json = "20260814"
-robolectric = "4.17"
+robolectric = "4.18.1"
 commonsCompress = "1.28.0"
 xz = "1.12"
 

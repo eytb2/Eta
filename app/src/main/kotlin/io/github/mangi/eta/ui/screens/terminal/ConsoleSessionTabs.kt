@@ -63,7 +63,7 @@ internal fun ConsoleSessionTabs(
             items(sessions, key = { it.id }) { session ->
                 val active = session.id == activeSessionId
                 val environment = stringResource(if (session.environment == TerminalEnvironment.ANDROID) R.string.terminal_tab_android else R.string.terminal_tab_linux)
-                val label = "$environment ${session.id.removePrefix("c")}"
+                val label = "$environment ${session.id.removePrefix("c").removePrefix("s")}"
                 Row(
                     modifier = Modifier
                         .height(40.dp)

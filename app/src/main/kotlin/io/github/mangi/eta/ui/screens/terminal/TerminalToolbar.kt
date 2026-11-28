@@ -1,4 +1,13 @@
 package io.github.mangi.eta.ui.screens.terminal
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -7,14 +16,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Insights
@@ -37,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
-import io.github.mangi.eta.ui.app.displayName
+import io.github.mangi.eta.agent.terminal.isLinux
 import io.github.mangi.eta.ui.components.MiuixBackButton
 import io.github.mangi.eta.ui.components.StatusSuccess
 import top.yukonga.miuix.kmp.basic.Icon
@@ -50,7 +57,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal enum class TerminalModeTarget { CONSOLE, BLOCKS }
 
 /**
- * 块式终端与控制台共用的统一工具栏：左侧返回按钮与环境分段切换，右侧会话、守护任务与视图切换图标。
+ * 块式终端与控制台共用的统一工具栏：左侧返回按钮与环境分段切换，右侧菜单提供会话、守护任务与视图切换。
  */
 @Composable
 internal fun TerminalToolbar(
@@ -65,52 +72,64 @@ internal fun TerminalToolbar(
     onSwitchMode: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    compact: Boolean = false,
 ) {
+    var showActions by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(if (compact) 40.dp else 52.dp)
-            .padding(start = if (onBack != null) 4.dp else 12.dp, end = 12.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            MiuixBackButton(onClick = onBack)
-            Spacer(modifier = Modifier.width(4.dp))
+            MiuixBackButton(onClick = onBack, modifier = Modifier.size(44.dp))
         }
         EnvironmentSegments(
             options = listOf(TerminalEnvironment.ANDROID, linuxEnvironment),
             selected = environment,
             onSelect = onSwitchEnvironment,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.weight(1f))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box {
             ToolbarIcon(
-                icon = Icons.Rounded.Layers,
-                contentDescription = stringResource(R.string.terminal_sessions),
+                icon = Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.terminal_manage_title),
                 badge = sessionCount.takeIf { it > 1 }?.toString(),
-                onClick = onOpenSessions,
-            )
-            ToolbarIcon(
-                icon = Icons.Rounded.Insights,
-                contentDescription = stringResource(R.string.terminal_daemon_tasks),
                 dot = daemonRunning,
-                onClick = onOpenTasks,
+                onClick = { showActions = true },
             )
-            if (modeTarget != null) {
-                ToolbarIcon(
-                    icon = if (modeTarget == TerminalModeTarget.CONSOLE) Icons.Rounded.Terminal else Icons.Rounded.ViewAgenda,
-                    contentDescription = stringResource(
-                        if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode,
-                    ),
-                    onClick = onSwitchMode,
-                )
+            if (showActions) {
+                Popup(
+                    alignment = Alignment.TopEnd,
+                    onDismissRequest = { showActions = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    Column(Modifier.widthIn(min = 180.dp, max = 280.dp)
+                        .squircleBackground(MiuixTheme.colorScheme.surfaceContainer, 12.dp).padding(6.dp)) {
+                        TerminalMenuAction(stringResource(R.string.terminal_sessions), Icons.Rounded.Layers) {
+                            showActions = false; onOpenSessions()
+                        }
+                        TerminalMenuAction(stringResource(R.string.terminal_daemon_tasks), Icons.Rounded.Insights) {
+                            showActions = false; onOpenTasks()
+                        }
+                        if (modeTarget != null) TerminalMenuAction(
+                            stringResource(if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode),
+                            if (modeTarget == TerminalModeTarget.CONSOLE) Icons.Rounded.Terminal else Icons.Rounded.ViewAgenda,
+                        ) { showActions = false; onSwitchMode() }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TerminalMenuAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface)
+        Text(label, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 
@@ -119,16 +138,17 @@ private fun EnvironmentSegments(
     options: List<TerminalEnvironment>,
     selected: TerminalEnvironment,
     onSelect: (TerminalEnvironment) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
     Row(
-        modifier = Modifier
+        modifier = modifier
             .squircleBackground(colors.surfaceContainer, 12.dp)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { option ->
-            val isSelected = option == selected
+            val isSelected = option == selected || (option.isLinux && selected.isLinux)
             val background by animateColorAsState(
                 targetValue = if (isSelected) colors.surface else Color.Transparent,
                 label = "segmentBackground",
@@ -139,6 +159,8 @@ private fun EnvironmentSegments(
             }
             Box(
                 modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
                     .squircleBackground(background, 9.dp)
                     .semantics {
                         role = Role.Tab
@@ -149,11 +171,13 @@ private fun EnvironmentSegments(
                         indication = null,
                         onClick = { onSelect(option) },
                     )
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     style = MiuixTheme.textStyles.footnote1,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (isSelected) colors.onSurface else colors.onSurfaceVariantSummary,

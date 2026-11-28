@@ -151,6 +151,13 @@ internal fun UserTerminalScreen(
             onSwitchMode = { onOpenConsole?.invoke() },
             onBack = onBack,
         )
+        ConsoleSessionTabs(
+            sessions = state.sessions.map { io.github.mangi.eta.ui.app.ConsoleSessionUi(it.id, it.environment, exited = !it.alive) },
+            activeSessionId = state.activeSessionId,
+            onSelect = store::switchSession,
+            onClose = store::closeSession,
+            onNew = store::newSession,
+        )
         Box(
             modifier = Modifier
                 .weight(1f)

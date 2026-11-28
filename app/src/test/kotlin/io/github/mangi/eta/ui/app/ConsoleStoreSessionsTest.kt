@@ -33,6 +33,12 @@ class ConsoleStoreSessionsTest {
             store.open(TerminalEnvironment.ANDROID)
             assertEquals(2, store.uiState.value.sessions.size)
             assertEquals(first, store.uiState.value.activeSessionId)
+            store.switchEnvironment(TerminalEnvironment.DEBIAN)
+            assertEquals(TerminalEnvironment.DEBIAN, store.uiState.value.environment)
+            assertEquals(2, store.uiState.value.sessions.size)
+            store.switchEnvironment(TerminalEnvironment.ANDROID)
+            assertEquals(first, store.uiState.value.activeSessionId)
+            assertNull(store.uiState.value.failMessage)
             // No emulator has been attached: do not signal a real OS process in this JVM test.
             store.getSession(first)!!.javaClass.getDeclaredField("mShellPid").apply { isAccessible = true }.setInt(store.getSession(first), -1)
             store.closeSession(first)

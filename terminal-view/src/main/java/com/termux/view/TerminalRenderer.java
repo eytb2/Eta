@@ -69,7 +69,8 @@ public final class TerminalRenderer {
         if (reverseVideo)
             canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND], PorterDuff.Mode.SRC);
 
-        float heightOffset = mFontLineSpacingAndAscent;
+        // Cell 0 starts at y=0; font descent is inside the row, not an extra top inset.
+        float heightOffset = 0;
         for (int row = topRow; row < endRow; row++) {
             heightOffset += mFontLineSpacing;
 

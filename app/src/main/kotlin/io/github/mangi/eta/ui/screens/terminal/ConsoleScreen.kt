@@ -51,6 +51,17 @@ internal fun TerminalEntryScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val consoleState by consoleStore.uiState.collectAsState()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle, terminalStore, consoleStore) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                terminalStore.refreshLinuxReady()
+                consoleStore.refreshLinuxEnvironment()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var consoleMode by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         terminalStore.refreshLinuxReady()
@@ -66,7 +77,7 @@ internal fun TerminalEntryScreen(
         consoleMode && consoleState.ptySupported == true -> ConsoleScreen(
             store = consoleStore,
             terminalStore = terminalStore,
-            onExitConsole = { consoleMode = false },
+            onExitConsole = { terminalStore.switchEnvironment(consoleState.environment); consoleMode = false },
             onOpenEnvironment = onOpenEnvironment,
             onBack = onBack,
         )
@@ -74,7 +85,7 @@ internal fun TerminalEntryScreen(
             store = terminalStore,
             onOpenEnvironment = onOpenEnvironment,
             onOpenConsole = if (consoleState.ptySupported == true) {
-                { consoleMode = true }
+                { consoleStore.switchEnvironment(terminalStore.uiState.value.environment); consoleMode = true }
             } else {
                 null
             },
@@ -127,8 +138,8 @@ internal fun ConsoleScreen(
         )
     }
 
-    // 首次进入或无活动会话时自动启动会话
-    LaunchedEffect(state.activeSessionId, state.sessions.isEmpty()) {
+    // 只在进入页面时补建会话；关闭最后一个标签后由用户主动重连。
+    LaunchedEffect(Unit) {
         if ((state.activeSessionId == null || state.sessions.isEmpty()) && state.failMessage == null) {
             store.open(state.environment)
         }
@@ -156,7 +167,6 @@ internal fun ConsoleScreen(
             modeTarget = TerminalModeTarget.BLOCKS,
             onSwitchMode = onExitConsole,
             onBack = if (fullscreen) null else onBack,
-            compact = true,
         )
         ConsoleSessionTabs(
             sessions = state.sessions,
@@ -184,7 +194,7 @@ internal fun ConsoleScreen(
                 )
             }
 
-            if (state.exited || state.failMessage != null) {
+            if (state.activeSessionId == null || state.exited || state.failMessage != null) {
                 TerminalPlaceholder(
                     icon = Icons.Rounded.Terminal,
                     message = state.failMessage ?: stringResource(R.string.terminal_session_closed),
