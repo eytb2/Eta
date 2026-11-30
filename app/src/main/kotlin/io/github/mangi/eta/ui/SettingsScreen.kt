@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Security
@@ -524,6 +525,18 @@ private fun SettingsPageContent(
                         },
                         onClick = { onNavigate(AppRoute.AssistantOverlaySettings) },
                     )
+                    CouiIconDivider()
+                    CouiPreference(
+                        title = stringResource(R.string.call_ai_settings_title),
+                        summary = stringResource(R.string.call_ai_settings_subtitle),
+                        icon = {
+                            CouiSettingsIcon(
+                                Icons.Rounded.Phone,
+                                SettingsIconColors.Green,
+                            )
+                        },
+                        onClick = { onNavigate(AppRoute.CallAiSettings) },
+                    )
                     if (prefs != null || hasConnectedFramework) {
                         CouiIconDivider()
                         CouiDropdownPreference(
@@ -969,6 +982,17 @@ private fun SettingsPageContent(
                                 )
                             },
                             onClick = { onNavigate(AppRoute.AssistantOverlaySettings) },
+                        )
+                        ArrowPreference(
+                            title = stringResource(R.string.call_ai_settings_title),
+                            summary = stringResource(R.string.call_ai_settings_subtitle),
+                            startAction = {
+                                SettingsIcon(
+                                    icon = Icons.Rounded.Phone,
+                                    tint = SettingsIconColors.Green,
+                                )
+                            },
+                            onClick = { onNavigate(AppRoute.CallAiSettings) },
                         )
                         if (prefs != null || hasConnectedFramework) {
                             OverlayDropdownPreference(

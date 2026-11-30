@@ -34,6 +34,9 @@ sealed interface AppRoute : NavKey {
     data object AssistantOverlaySettings : AppRoute
 
     @Serializable
+    data object CallAiSettings : AppRoute
+
+    @Serializable
     data object Characters : AppRoute
 
     @Serializable

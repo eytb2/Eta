@@ -41,6 +41,13 @@ internal object Prefs {
         const val LOCKSCREEN_VOICE_COMMAND = "lockscreen_voice_command"
         const val SCREEN_ON_VOICE_COMMAND = "screen_on_voice_command"
         const val AGENT_CUSTOM_MODEL = "agent_custom_model"
+        const val AIASST_CUSTOM_MODEL = "aiasst_custom_model"
+        const val AIASST_ASR_CUSTOM = "aiasst_asr_custom"
+        const val AIASST_PARTIAL_ASR = "aiasst_partial_asr"
+        const val AIASST_TRANSLATE_ENABLED = "aiasst_translate_enabled"
+        const val AIASST_LLM_CUSTOM = "aiasst_llm_custom"
+        const val AIASST_TTS_CUSTOM = "aiasst_tts_custom"
+        const val AIASST_FALLBACK_STOCK = "aiasst_fallback_stock"
         const val AGENT_REQUIRE_PREFIX = "agent_require_prefix"
         const val AGENT_TERMINAL_TOOLS = "agent_terminal_tools"
         const val AGENT_VIRTUAL_DISPLAY_TOOLS = "agent_virtual_display_tools"
@@ -65,6 +72,13 @@ internal object Prefs {
             LOCKSCREEN_VOICE_COMMAND to false,
             SCREEN_ON_VOICE_COMMAND to false,
             AGENT_CUSTOM_MODEL to true,
+            AIASST_CUSTOM_MODEL to true,
+            AIASST_ASR_CUSTOM to true,
+            AIASST_PARTIAL_ASR to true,
+            AIASST_TRANSLATE_ENABLED to true,
+            AIASST_LLM_CUSTOM to true,
+            AIASST_TTS_CUSTOM to true,
+            AIASST_FALLBACK_STOCK to true,
             AGENT_REQUIRE_PREFIX to false,
             AGENT_TERMINAL_TOOLS to true,
             AGENT_VIRTUAL_DISPLAY_TOOLS to false,

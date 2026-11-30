@@ -7,6 +7,7 @@ import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.GeminiProviderSetting
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
 import io.github.mangi.eta.data.model.AssistantOverlaySettings
+import io.github.mangi.eta.data.model.CallAiSettings
 import io.github.mangi.eta.data.model.ConversationTitleSettings
 import io.github.mangi.eta.data.model.CustomProviderSetting
 import io.github.mangi.eta.data.model.Model
@@ -15,6 +16,7 @@ import io.github.mangi.eta.data.model.OpenAiCompatibleProviderSetting
 import io.github.mangi.eta.data.model.OpenAiEndpointMode
 import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.model.ProviderAuthModes
+import io.github.mangi.eta.data.model.ProviderTypes
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.model.SubagentSettings
 import io.github.mangi.eta.data.model.enabledModel
@@ -54,6 +56,72 @@ internal object RuntimeConfigRepository {
 
     suspend fun setAssistantOverlaySettings(settings: AssistantOverlaySettings) {
         SettingsDataStore.setAssistantOverlaySettings(settings)
+    }
+
+    fun callAiSettingsFlow() = SettingsDataStore.callAiSettingsFlow()
+
+    suspend fun callAiSettings(): CallAiSettings = SettingsDataStore.callAiSettings()
+
+    suspend fun setCallAiSettings(settings: CallAiSettings) {
+        SettingsDataStore.setCallAiSettings(settings)
+    }
+
+    /**
+     * 解析 AI 通话翻译/对话使用的轻量无工具大模型配置：优先使用指定 [explicitModelId]，
+     * 未指定或不可用时自动回退当前选中的主模型，并关闭冗余工具与高延迟深度思考。
+     */
+    suspend fun callAiHeadlessModelConfig(
+        explicitModelId: String? = null,
+    ): AgentModelClient.ModelConfig? {
+        val base = runtimeConfigFor(explicitModelId?.takeIf { it.isNotBlank() }) ?: return null
+        return applyMinimalReasoningSettings(base, explicitEffort = null)
+    }
+
+    /**
+     * 解析 AI 通话音频端点（如 Whisper `/audio/transcriptions` 或 `/audio/speech`）所用模型：
+     * 优先匹配显式指定的 [explicitModelId]，其次在当前激活服务商及其余已启用 OpenAI 兼容服务商中
+     * 按关键词优先级自动探测匹配模型。
+     */
+    suspend fun callAiEndpointModelConfig(
+        explicitModelId: String?,
+        preferredKeywords: List<String>,
+        requireOpenAiCompatible: Boolean = true,
+    ): AgentModelClient.ModelConfig? {
+        ProviderRepository.ensureBuiltInsMerged()
+        val settings = ProviderRepository.repairSelection()
+        val allProviders = ProviderRepository.allProviders()
+        val cleanedId = explicitModelId?.takeIf { it.isNotBlank() }
+        if (cleanedId != null) {
+            allProviders.enabledModel(cleanedId)?.let { (provider, model) ->
+                val cfg = buildRuntimeConfig(provider, model)
+                if (!requireOpenAiCompatible ||
+                    (cfg.providerType == ProviderTypes.OPENAI_COMPATIBLE && cfg.authMode == ProviderAuthModes.API_KEY)
+                ) {
+                    return cfg
+                }
+            }
+        }
+        val orderedProviders = buildList {
+            settings.selectedProviderId?.let { selectedId ->
+                allProviders.firstOrNull { it.id == selectedId && it.isEnabled }?.let(::add)
+            }
+            allProviders.filterTo(this) { it.isEnabled && it.id != settings.selectedProviderId }
+        }
+        for (keyword in preferredKeywords) {
+            for (provider in orderedProviders) {
+                if (provider.authMode != ProviderAuthModes.API_KEY) continue
+                if (requireOpenAiCompatible && provider.runtimeProviderType != ProviderTypes.OPENAI_COMPATIBLE) continue
+                val matched = provider.models.firstOrNull { model ->
+                    model.isEnabled &&
+                        (model.modelId.contains(keyword, ignoreCase = true) ||
+                            model.displayName.contains(keyword, ignoreCase = true))
+                }
+                if (matched != null) {
+                    return buildRuntimeConfig(provider, matched)
+                }
+            }
+        }
+        return null
     }
 
     /**
@@ -124,8 +192,13 @@ internal object RuntimeConfigRepository {
     internal fun applyTitleGenerationSettings(
         base: AgentModelClient.ModelConfig,
         settings: ConversationTitleSettings,
+    ): AgentModelClient.ModelConfig =
+        applyMinimalReasoningSettings(base, settings.resolvedReasoningEffort)
+
+    internal fun applyMinimalReasoningSettings(
+        base: AgentModelClient.ModelConfig,
+        explicitEffort: ReasoningEffort? = null,
     ): AgentModelClient.ModelConfig {
-        val explicitEffort = settings.resolvedReasoningEffort
         val capabilities = base.reasoningCapabilities
         val effort = when {
             explicitEffort != null -> when {

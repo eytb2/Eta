@@ -213,6 +213,12 @@
             android:exported="true"
             android:grantUriPermissions="false"
             android:permission="android.permission.MANAGE_ACCESSIBILITY" />
+
+        <provider
+            android:name=".agent.callai.CallAiBridgeProvider"
+            android:authorities="io.github.mangi.eta.callai.bridge"
+            android:exported="true"
+            android:grantUriPermissions="false" />
     </application>
 
 </manifest>

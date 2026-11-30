@@ -29,6 +29,7 @@ class AppRouteSerializationTest {
             AppRoute.Subagents,
             AppRoute.ConversationTitleSettings,
             AppRoute.AssistantOverlaySettings,
+            AppRoute.CallAiSettings,
             AppRoute.Characters,
             AppRoute.CharacterDetail("character"),
             AppRoute.CharacterEditor(),

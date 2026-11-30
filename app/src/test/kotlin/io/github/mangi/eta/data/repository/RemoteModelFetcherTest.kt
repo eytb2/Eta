@@ -525,6 +525,21 @@ class RemoteModelFetcherTest {
         assertFalse(RemoteModelFetcher.isChatCapableModel(imageOnly))
     }
 
+    @Test
+    fun recognizesSpeechEndpointModelsEvenWhenFilteredFromChat() {
+        val speechIds = listOf(
+            "qwen3-asr-1-7b-gwm",
+            "whisper-large-v3-turbo-gwm",
+            "qwen3-tts-12hz-1-7b-base-gwm",
+        )
+        speechIds.forEach { id ->
+            val model = modelWithId(id)
+            assertFalse(id, RemoteModelFetcher.isChatCapableModel(model))
+            assertTrue(id, RemoteModelFetcher.isSpeechEndpointModel(model))
+        }
+        assertFalse(RemoteModelFetcher.isSpeechEndpointModel(modelWithId("qwen3.8-flash-qoder")))
+    }
+
     private fun modelWithId(modelId: String): Model =
         Model(id = modelId, modelId = modelId, displayName = modelId)
 }

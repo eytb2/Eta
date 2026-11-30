@@ -48,6 +48,31 @@ internal object RemoteModelFetcher {
     suspend fun fetchCatalog(provider: ProviderSetting): Result<RemoteModelCatalog> =
         fetchCatalog(provider, AgentHttpClient.client, StoredCredentials)
 
+    /**
+     * 拉取 OpenAI 兼容服务商中的音频识别/合成模型（如 Whisper / Qwen3-ASR / TTS）。
+     * 与 [fetchCatalog] 分离，避免将非对话模型混入常规聊天模型导入列表。
+     */
+    suspend fun fetchAudioCapableModels(
+        provider: ProviderSetting,
+        client: OkHttpClient = AgentHttpClient.client,
+    ): Result<List<Model>> = withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { continuation ->
+            val controller = AgentRunController()
+            continuation.invokeOnCancellation { controller.cancel() }
+            try {
+                controller.throwIfCancelled()
+                val fetched = fetchOpenAiCompatible(provider, controller, client, StoredCredentials)
+                continuation.resume(Result.success(fetched.filter(::isSpeechEndpointModel)))
+            } catch (cancelled: CancellationException) {
+                continuation.cancel(cancelled)
+            } catch (cancelled: AgentRunCancelledException) {
+                continuation.cancel(CancellationException("语音模型目录读取已取消", cancelled))
+            } catch (failure: Exception) {
+                continuation.resume(Result.failure(failure))
+            }
+        }
+    }
+
     internal suspend fun fetchCatalog(
         provider: ProviderSetting,
         client: OkHttpClient,
@@ -232,11 +257,19 @@ internal object RemoteModelFetcher {
         return NON_CHAT_MODEL_ID_MARKERS.none { it in id }
     }
 
-    private val NON_CHAT_MODEL_ID_MARKERS = listOf(
+    internal fun isSpeechEndpointModel(model: Model): Boolean {
+        val id = model.modelId.lowercase()
+        return SPEECH_MODEL_ID_MARKERS.any { it in id }
+    }
+
+    private val SPEECH_MODEL_ID_MARKERS = listOf(
         // 语音识别
-        "asr", "whisper", "paraformer", "sensevoice", "gummy",
+        "asr", "whisper", "paraformer", "sensevoice", "gummy", "transcribe",
         // 语音合成与声音模型
         "tts", "speech", "voice", "cosyvoice", "sambert",
+    )
+
+    private val NON_CHAT_MODEL_ID_MARKERS = SPEECH_MODEL_ID_MARKERS + listOf(
         // 向量与排序
         "embedding", "rerank",
         // 图像生成与理解外的图像专用模型

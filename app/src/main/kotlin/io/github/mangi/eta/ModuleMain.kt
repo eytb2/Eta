@@ -19,6 +19,7 @@ import io.github.mangi.eta.hook.hyperos.HyperOsLauncherHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsScreenSearchHooks
 import io.github.mangi.eta.hook.system.SystemServerHooks
 import io.github.mangi.eta.hook.system.SystemUiHooks
+import io.github.mangi.eta.hook.aiasst.AiAsstHooks
 import io.github.mangi.eta.hook.xiaoai.XiaoAiHooks
 
 class ModuleMain : XposedModule() {
@@ -119,6 +120,18 @@ class ModuleMain : XposedModule() {
                     )
                 }
             }
+
+            ModuleConfig.AIASST_PACKAGE -> {
+                if (currentProcessName == ModuleConfig.AIASST_PACKAGE) {
+                    recordInstallation(
+                        AiAsstHooks.install(
+                            module = this,
+                            rootLogger = logger,
+                            classLoader = param.classLoader,
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -141,7 +154,8 @@ class ModuleMain : XposedModule() {
             isPackageProcess(processName, ModuleConfig.COLOR_DIRECT_PACKAGE) ||
             isPackageProcess(processName, ModuleConfig.BREENO_PACKAGE) ||
             processName == ModuleConfig.COLOROS_MEMORY_PACKAGE ||
-            isPackageProcess(processName, ModuleConfig.XIAOAI_PACKAGE)
+            isPackageProcess(processName, ModuleConfig.XIAOAI_PACKAGE) ||
+            isPackageProcess(processName, ModuleConfig.AIASST_PACKAGE)
     }
 
     private fun isCurrentXiaoAiProcess(): Boolean {

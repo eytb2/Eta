@@ -92,6 +92,12 @@ internal object AgentRuntimeWire {
     /** service -> client：返回各运行的会话归属与当前阶段。 */
     const val MSG_QUERY_ACTIVE_RUNS_RESPONSE = 17
 
+    /** client -> service：AI 通话无界面请求（ASR / 翻译 / 对话 / TTS），[Message.replyTo] 携带 client Messenger。 */
+    const val MSG_CALL_AI_REQUEST = 18
+
+    /** service -> client：AI 通话无界面请求响应。 */
+    const val MSG_CALL_AI_RESPONSE = 19
+
     private const val MODULE_PACKAGE = "io.github.mangi.eta"
     private const val SERVICE_CLASS = "io.github.mangi.eta.agent.runtime.AgentRuntimeService"
 

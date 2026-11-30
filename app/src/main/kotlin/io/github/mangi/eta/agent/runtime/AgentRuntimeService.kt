@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
@@ -41,6 +42,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService
+import io.github.mangi.eta.agent.callai.CallAiServiceBackend
 import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.media.AgentImageCodec
 import io.github.mangi.eta.agent.model.AgentModelClient
@@ -221,6 +223,10 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     private inner class IncomingHandler : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
             if (!isMessageSenderAllowed(msg)) {
+                if (msg.what == AgentRuntimeWire.MSG_CALL_AI_REQUEST) {
+                    AndroidAgentLogger.warn("CallAI legacy IPC rejected uid=${msg.sendingUid}")
+                    runCatching { msg.data?.getParcelable(CallAiServiceBackend.KEY_PCM_PFD, ParcelFileDescriptor::class.java)?.close() }
+                }
                 if (msg.what == AgentRuntimeWire.MSG_START_RUN) {
                     AgentRuntimeWire.closeImageDescriptors(msg.data)
                 }
@@ -291,6 +297,39 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                         replyTo = msg.replyTo,
                     )
                 }
+
+                AgentRuntimeWire.MSG_CALL_AI_REQUEST -> {
+                    handleCallAiRequest(
+                        request = msg.data ?: return,
+                        replyTo = msg.replyTo ?: return,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleCallAiRequest(
+        request: android.os.Bundle,
+        replyTo: Messenger,
+    ) {
+        val requestCopy = android.os.Bundle(request)
+        serviceScope.launch(Dispatchers.IO) {
+            val resultBundle = CallAiServiceBackend.handle(this@AgentRuntimeService, requestCopy)
+            val responsePfd = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                resultBundle.getParcelable(CallAiServiceBackend.KEY_PCM_PFD, ParcelFileDescriptor::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                resultBundle.getParcelable(CallAiServiceBackend.KEY_PCM_PFD)
+            }
+            try {
+                val reply = Message.obtain(null, AgentRuntimeWire.MSG_CALL_AI_RESPONSE).apply {
+                    data = resultBundle
+                }
+                replyTo.send(reply)
+            } catch (throwable: Throwable) {
+                AndroidAgentLogger.warn("CallAI reply send failed: type=${throwable.safeLogType()}")
+            } finally {
+                runCatching { responsePfd?.close() }
             }
         }
     }
