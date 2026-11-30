@@ -8,6 +8,7 @@ internal object ModuleConfig {
     const val ETA_PACKAGE = "io.github.mangi.eta"
     const val COLOROS_MEMORY_PACKAGE = "com.oplus.aimemory"
     const val XIAOAI_PACKAGE = "com.miui.voiceassist"
+    const val BREENO_PACKAGE = "com.heytap.speechassist"
     const val AIASST_PACKAGE = "com.xiaomi.aiasst.service"
     const val XIAOMI_LAUNCHER_PACKAGE = "com.miui.home"
     const val XIAOMI_GLOBAL_LAUNCHER_PACKAGE = "com.mi.android.globallauncher"
