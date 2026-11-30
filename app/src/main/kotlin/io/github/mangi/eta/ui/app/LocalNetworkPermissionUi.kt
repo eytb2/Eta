@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.app
 
+import android.os.Build
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -69,7 +70,10 @@ internal fun rememberLocalNetworkPermissionRequest(onResult: () -> Unit): () -> 
         when (LocalNetworkPermission.accessState(context)) {
             LocalNetworkPermission.AccessState.NOT_REQUIRED -> onResult()
             LocalNetworkPermission.AccessState.GRANTED -> openLocalNetworkPermissionSettings(context)
-            LocalNetworkPermission.AccessState.DENIED -> launcher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            LocalNetworkPermission.AccessState.DENIED -> {
+                if (Build.VERSION.SDK_INT >= 37) launcher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                else onResult()
+            }
         }
     }
 }

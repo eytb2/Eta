@@ -754,10 +754,10 @@ private fun SettingsPageContent(
                         startAction = {
                             SettingsIcon(
                                 icon = Icons.Rounded.Lock,
-                                enabled = prefs != null && !accessibilityProtectionPending,
+                                enabled = AccessibilityProtectionClient.isSupported() && prefs != null && !accessibilityProtectionPending,
                             )
                         },
-                        enabled = prefs != null && !accessibilityProtectionPending,
+                        enabled = AccessibilityProtectionClient.isSupported() && prefs != null && !accessibilityProtectionPending,
                     )
                 }
                 ArrowPreference(
