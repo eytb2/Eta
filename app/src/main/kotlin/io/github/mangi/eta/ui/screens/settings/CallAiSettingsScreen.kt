@@ -269,6 +269,7 @@ internal fun CallAiSettingsScreen(
         "强制 OpenAI /audio/speech",
         "强制 Eta 内置语音合成",
         "仅用小米原厂语音合成",
+        "本机离线神经 TTS（Kokoro / Sherpa）",
     )
 
     val noteText = stringResource(R.string.call_ai_settings_note)
@@ -360,7 +361,15 @@ internal fun CallAiSettingsScreen(
                 },
             )
             CallAiDividerIfCoui()
-            CallAiArrowRow(
+            if (settings.ttsBackend == CallAiTtsBackend.LOCAL_OFFLINE) CallAiArrowRow(
+                title = "本地音色设置与试听",
+                summary = "使用独立的本机离线引擎。打开引擎应用选择音色；失败时是否使用小米原厂合成，仍由原厂回退开关控制。",
+                onClick = {
+                    val intent = context.packageManager.getLaunchIntentForPackage(settings.localTtsEngine)
+                    if (intent != null) context.startActivity(intent)
+                    else Toast.makeText(context, "请先安装 Kokoro / Sherpa 离线 TTS 引擎", Toast.LENGTH_LONG).show()
+                },
+            ) else CallAiArrowRow(
                 title = stringResource(R.string.call_ai_tts_model),
                 summary = modelSummary(
                     settings.ttsModelId,
@@ -384,7 +393,7 @@ internal fun CallAiSettingsScreen(
                         onChange = { v -> updateSettings { it.copy(translateTargetLang = v) } },
                     )
                 }
-                SpeechField(
+                if (settings.ttsBackend != CallAiTtsBackend.LOCAL_OFFLINE) SpeechField(
                     label = stringResource(R.string.call_ai_tts_voice_label),
                     value = settings.ttsVoice,
                     onChange = { v -> updateSettings { it.copy(ttsVoice = v.trim()) } },

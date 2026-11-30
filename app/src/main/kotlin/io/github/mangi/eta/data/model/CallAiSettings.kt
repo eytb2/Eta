@@ -21,6 +21,7 @@ internal enum class CallAiTtsBackend {
     OPENAI_SPEECH,
     ETA_SPEECH,
     STOCK,
+    LOCAL_OFFLINE,
 }
 
 /**
@@ -43,4 +44,6 @@ internal data class CallAiSettings(
     val ttsModelId: String? = null,
     val ttsVoice: String = "alloy",
     val ttsSpeed: Float = 1.0f,
+    val localTtsEngine: String = "com.k2fsa.sherpa.onnx.tts.engine",
+    val localTtsVoice: String = "",
 )

@@ -28,3 +28,19 @@ ASR 分段/最终、NLP、TTS 分别设置截止时间。OpenAI 语音网络请�
 真实电话对方音频采集、字幕刷新、双向翻译、发送文字后的上行播报，仍需在实际通话中逐项检查。某服务商模型列表可见，也不保证 `/audio/transcriptions` 或 `/audio/speech` 端点可用；语音接口报错时按设置回退原厂。
 
 完整回归（Docker `:app:testDebugUnitTest --offline`）：340 个套件，2148 项测试，0 失败、0 错误，1 项既有 Shader 测试跳过。
+
+## 本机离线合成（3.5.3）
+
+用户选择更自然的端侧声音后，新增“本机离线神经 TTS（Kokoro / Sherpa）”模式。文字仍由配置的大模型生成，语音通过独立的 Sherpa Android TTS 引擎合成为 WAV，转换成 16 kHz 单声道 PCM，继续使用小米系统通话音轨。
+
+默认指定 `com.k2fsa.sherpa.onnx.tts.engine`。阻止 Android 在该引擎不可用时自动绑定默认 Google TTS；只选择无需网络且已安装的音色。模型缺失或合成失败会返回失败，是否回退小米原厂仍遵守现有回退开关，原厂合成不保证离线。
+
+安装引擎后，在 Eta 的语音合成后端中选择本机离线模式；点击“本地音色设置与试听”打开引擎应用选择 Speaker ID。Kokoro v1.1-zh 支持中英双语，Speaker ID 3–57 为中文女声，58–102 为中文男声；音色与快慢应以实机试听为准。独立引擎模式保留 Eta APK 体积，且无需更改手机全局默认 TTS 引擎。
+
+来源：[官方引擎下载页](https://k2-fsa.github.io/sherpa/onnx/tts/apk-engine.html)、[Kokoro 中文音色与试听](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html)。本次使用官方链接的 2.0.2 Kokoro int8 中文/英文引擎包，其 APK 未声明 INTERNET 权限。
+
+3.5.2 的实测记录：系统 UID 请求重置约 2ms；固定文字 NLP 约 5.2s；合成测试音频 ASR 请求成功约 0.6s；239 Qwen3 TTS Base 返回 HTTP 400。17:04 的实际小爱通话日志记录了多次 Provider ASR/NLP 成功以及 TTS 原厂回退。本机离线模式用于提供独立于该云端 TTS 接口的合成路径。
+
+不同 Sherpa 模型 APK 共用同一包名，换装会替换当前模型。Matcha 中英版当前只有一种音色，Kokoro 的多音色并不表示已验证包含同一 Matcha 说话人；有保留原声音要求时，应保留现有模型，不能直接换包。
+
+本地模式完整回归：2152 项测试，0 失败、0 错误、1 项既有跳过。

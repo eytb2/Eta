@@ -381,6 +381,7 @@ internal object AiAsstHooks {
                 val outcome = AiAsstBridgeClient.synthesizeTts(context, logger, text)
                 when (outcome) {
                     is AiAsstBridgeClient.TtsOutcome.Success -> {
+                        logger.info("CallAI TTS synthesis source=${outcome.source}")
                         playPcmThroughTtsManager(context, classLoader, eventId, outcome.pcm16kMono)
                     }
                     is AiAsstBridgeClient.TtsOutcome.Fallback -> {

@@ -56,7 +56,7 @@ internal object AiAsstBridgeClient {
     }
 
     sealed interface TtsOutcome {
-        data class Success(val pcm16kMono: ByteArray) : TtsOutcome
+        data class Success(val pcm16kMono: ByteArray, val source: String) : TtsOutcome
         data class Fallback(val reason: String, val allowStock: Boolean) : TtsOutcome
     }
 
@@ -166,7 +166,7 @@ internal object AiAsstBridgeClient {
             if (resp.getBoolean(CallAiServiceBackend.KEY_OK, false) && pfd != null) {
                 val pcm = ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
                 if (pcm.isNotEmpty()) {
-                    TtsOutcome.Success(pcm)
+                    TtsOutcome.Success(pcm, resp.getString(CallAiServiceBackend.KEY_TTS_SOURCE).orEmpty())
                 } else {
                     TtsOutcome.Fallback("empty_tts_pcm", allowStock = true)
                 }
