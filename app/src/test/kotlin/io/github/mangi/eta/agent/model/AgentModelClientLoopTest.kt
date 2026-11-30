@@ -1,6 +1,6 @@
 package io.github.mangi.eta.agent.model
 
-import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.data.model.OpenAiEndpointMode
@@ -16,6 +16,23 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.mangi.eta.agent.model.catalog.AgentToolCatalog
+import io.github.mangi.eta.agent.model.catalog.AgentToolSchema
+import io.github.mangi.eta.agent.model.format.AgentTraceFormatter
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentModelExecutionException
+import io.github.mangi.eta.agent.model.provider.AgentModelFailure
+import io.github.mangi.eta.agent.model.provider.AgentModelRetry
+import io.github.mangi.eta.agent.model.provider.AgentProviderClient
+import io.github.mangi.eta.agent.model.provider.AnthropicEphemeralState
+import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
+import io.github.mangi.eta.agent.model.provider.EndpointKind
+import io.github.mangi.eta.agent.model.provider.ProviderCapabilities
+import io.github.mangi.eta.agent.model.provider.ProviderEvent
+import io.github.mangi.eta.agent.model.provider.ProviderRequest
+import io.github.mangi.eta.agent.model.provider.ProviderResponse
+import io.github.mangi.eta.agent.model.provider.openai.OpenAiRequestMessages
+import io.github.mangi.eta.agent.model.provider.openai.ResponsesRequestBuilder
 
 class AgentModelClientLoopTest {
     @Test
@@ -94,6 +111,87 @@ class AgentModelClientLoopTest {
         val history = provider.requests.last()
         val ids = (0 until history.length()).map(history::getJSONObject).filter { it.optString("role") == "tool" }.map { it.optString("tool_call_id") }
         assertEquals(listOf("first", "second"), ids)
+    }
+
+    @Test
+    fun localWebToolsAttachDeduplicatedSourcesToFinalAnswer() {
+        val events = mutableListOf<AgentEvent>()
+        var step = 0
+        val provider = object : AgentProviderClient {
+            override val id: String = "scripted-web"
+            override val capabilities: ProviderCapabilities = ProviderCapabilities(
+                endpoint = EndpointKind.CHAT_COMPLETIONS,
+                streamingText = true,
+                streamingToolCalls = true,
+                imageInput = true,
+                toolResultImages = false,
+                strictTools = false,
+                parallelToolCalls = false,
+            )
+
+            override fun complete(
+                request: ProviderRequest,
+                runController: AgentRunController,
+                onEvent: (ProviderEvent) -> Unit,
+            ): ProviderResponse {
+                step += 1
+                return when (step) {
+                    1 -> ProviderResponse(
+                        assistant(
+                            finishReason = "tool_calls",
+                            toolCalls = listOf(toolCall("search-1", "web_search", """{"query":"test"}""")),
+                        ),
+                    )
+                    2 -> ProviderResponse(
+                        assistant(
+                            finishReason = "tool_calls",
+                            toolCalls = listOf(toolCall("fetch-1", "fetch_url", """{"url":"https://example.com/b"}""")),
+                        ),
+                    )
+                    else -> {
+                        onEvent(ProviderEvent.BlockStart(AssistantBlockKind.TEXT, 0))
+                        onEvent(ProviderEvent.BlockDelta(AssistantBlockKind.TEXT, 0, "整理完毕"))
+                        onEvent(ProviderEvent.BlockEnd(AssistantBlockKind.TEXT, 0, content = "整理完毕"))
+                        ProviderResponse(assistant(content = "整理完毕", finishReason = "stop"))
+                    }
+                }
+            }
+        }
+        AgentModelClient.complete(
+            modelConfig().copy(browserTools = true),
+            "帮我查一下",
+            AgentModelClient.ToolExecutor { call ->
+                when (call.name) {
+                    "web_search" -> AgentModelClient.ToolResult(
+                        JSONObject()
+                            .put("ok", true)
+                            .put(
+                                "results",
+                                JSONArray()
+                                    .put(JSONObject().put("title", "搜索结果 A").put("url", "https://example.com/a"))
+                                    .put(JSONObject().put("title", "搜索结果 B").put("url", "https://example.com/b")),
+                            )
+                            .toString(),
+                    )
+                    "fetch_url" -> AgentModelClient.ToolResult(
+                        JSONObject()
+                            .put("ok", true)
+                            .put("final_url", "https://example.com/b")
+                            .put("title", "正文 B")
+                            .toString(),
+                    )
+                    else -> error("unexpected tool ${call.name}")
+                }
+            },
+            onEvent = events::add,
+            provider = provider,
+        )
+        val attachedSources = events
+            .filterIsInstance<AgentEvent.AssistantBlockEnd>()
+            .filter { it.kind == AgentEvent.AssistantBlockKind.TEXT }
+            .flatMap { it.sources }
+        assertEquals(listOf("https://example.com/b", "https://example.com/a"), attachedSources.map { it.url })
+        assertEquals(listOf("正文 B", "搜索结果 A"), attachedSources.map { it.title })
     }
 
     @Test
@@ -1054,4 +1152,98 @@ class AgentModelClientLoopTest {
 
     private fun JSONArray.getJSONObjectFromEnd(offset: Int): JSONObject =
         getJSONObject(length() - offset)
+
+    @Test
+    fun steeringMarksInternalFlagAndOpenAiProjectionStripsIt() {
+        val controller = AgentRunController()
+        val provider = ScriptedProvider(
+            responses = listOf(
+                { _, _ ->
+                    controller.steer("继续核对日志")
+                    assistant(content = "第一阶段", finishReason = "stop")
+                },
+                { _, _ -> assistant(content = "已完成", finishReason = "stop") },
+            ),
+        )
+
+        AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "开始",
+            toolExecutor = AgentModelClient.ToolExecutor { error("不应调用工具") },
+            provider = provider,
+            runController = controller,
+        )
+
+        val steered = provider.requests[1].getJSONObjectFromEnd(1)
+        assertEquals("user", steered.getString("role"))
+        assertTrue(steered.optBoolean("_eta_steering"))
+        val projected = OpenAiRequestMessages.forChatCompletions(provider.requests[1])
+        assertFalse(projected.toString().contains("_eta_steering"))
+    }
+
+    @Test
+    fun steeringDuringScreenshotObservationStaysBeforeTransientImageForPrefixCache() {
+        val controller = AgentRunController()
+        val screenshot = AgentModelClient.ModelImage(
+            reference = "data:image/png;base64,iVBORw0KGgo=",
+            mimeType = "image/png",
+            bytes = 8,
+            width = 1,
+            height = 1,
+            source = "screen",
+            preserveOriginal = true,
+        )
+        val provider = ScriptedProvider(
+            responses = listOf(
+                { _, _ ->
+                    assistant(
+                        finishReason = "tool_calls",
+                        toolCalls = listOf(toolCall("obs_1", "observe_screen", """{"include_screenshot":true}""")),
+                    )
+                },
+                { _, _ ->
+                    assistant(
+                        finishReason = "tool_calls",
+                        toolCalls = listOf(toolCall("tap_1", "tap", """{"x":100,"y":200,"coordinate_space":"normalized"}""")),
+                    )
+                },
+                { _, _ -> assistant(content = "操作完成", finishReason = "stop") },
+            ),
+        )
+
+        AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "帮我看屏幕",
+            toolExecutor = AgentModelClient.ToolExecutor { call ->
+                if (call.name == "observe_screen") {
+                    controller.steer("顺便点一下确认按钮")
+                    AgentModelClient.ToolResult(
+                        content = """{"ok":true,"observation_id":"o1"}""",
+                        images = listOf(screenshot),
+                    )
+                } else {
+                    AgentModelClient.ToolResult(content = """{"ok":true}""")
+                }
+            },
+            provider = provider,
+            runController = controller,
+        )
+
+        val round2 = provider.requests[1]
+        val round3 = provider.requests[2]
+        // Round 2 尾部顺序必须为 [tool, _eta_steering, _eta_observation]，瞬态截图留在最末位。
+        assertEquals("tool", round2.getJSONObjectFromEnd(3).getString("role"))
+        assertTrue(round2.getJSONObjectFromEnd(2).optBoolean("_eta_steering"))
+        assertTrue(round2.getJSONObjectFromEnd(1).optBoolean("_eta_observation"))
+        // Round 3 摘除瞬态截图后，到 _eta_steering 为止的整个前缀与 Round 2 逐条完全一致。
+        val stablePrefixLength = round2.length() - 1
+        assertTrue(round3.length() > stablePrefixLength)
+        for (index in 0 until stablePrefixLength) {
+            assertEquals(
+                "第 $index 条消息前缀应保持逐字节稳定以命中缓存",
+                round2.getJSONObject(index).toString(),
+                round3.getJSONObject(index).toString(),
+            )
+        }
+    }
 }

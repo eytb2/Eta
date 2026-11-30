@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.agent.terminal.isLinux
-import io.github.mangi.eta.ui.components.MiuixBackButton
+import io.github.mangi.eta.ui.components.TopBarBackButton
 import io.github.mangi.eta.ui.components.StatusSuccess
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -83,7 +83,7 @@ internal fun TerminalToolbar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            MiuixBackButton(onClick = onBack, modifier = Modifier.size(44.dp))
+            TopBarBackButton(onClick = onBack, modifier = Modifier.size(44.dp))
         }
         EnvironmentSegments(
             options = listOf(TerminalEnvironment.ANDROID, linuxEnvironment),

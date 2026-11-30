@@ -1,6 +1,6 @@
 package io.github.mangi.eta.agent.subagent
 
-import io.github.mangi.eta.agent.model.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -99,7 +99,7 @@ internal object SubagentSessionStore {
         if (conversationKey.isBlank()) return
         synchronized(lock) {
             buckets.remove(conversationKey)
-        persistence?.clear(conversationKey)
+            persistence?.clear(conversationKey)
         }
     }
 

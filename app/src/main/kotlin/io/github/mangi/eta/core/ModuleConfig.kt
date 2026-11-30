@@ -6,7 +6,6 @@ internal object ModuleConfig {
 
     const val GOOGLE_PACKAGE = "com.google.android.googlequicksearchbox"
     const val ETA_PACKAGE = "io.github.mangi.eta"
-    const val BREENO_PACKAGE = "com.heytap.speechassist"
     const val COLOROS_MEMORY_PACKAGE = "com.oplus.aimemory"
     const val XIAOAI_PACKAGE = "com.miui.voiceassist"
     const val AIASST_PACKAGE = "com.xiaomi.aiasst.service"
