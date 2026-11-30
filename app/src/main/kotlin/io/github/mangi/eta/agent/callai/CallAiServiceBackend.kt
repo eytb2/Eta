@@ -4,9 +4,9 @@ import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import io.github.mangi.eta.agent.voice.recognizeSpeechFile
-import io.github.mangi.eta.agent.voice.synthesizeSpeech
-import io.github.mangi.eta.agent.voice.validateSpeechSettings
+import io.github.mangi.eta.agent.voice.asr.recognizeSpeechFile
+import io.github.mangi.eta.agent.voice.tts.synthesizeSpeech
+import io.github.mangi.eta.agent.voice.audio.validateSpeechSettings
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.data.model.AsrProvider
@@ -19,7 +19,7 @@ import io.github.mangi.eta.data.model.ProviderTypes
 import io.github.mangi.eta.data.model.TtsProvider
 import io.github.mangi.eta.data.model.runtimeProviderType
 import io.github.mangi.eta.data.repository.ProviderRepository
-import io.github.mangi.eta.data.repository.RemoteModelFetcher
+import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
 import java.io.ByteArrayOutputStream
@@ -352,7 +352,7 @@ internal object CallAiServiceBackend {
     private suspend fun resolveEndpointWithRemoteDiscovery(
         explicitModelId: String?,
         preferredKeywords: List<String>,
-    ): io.github.mangi.eta.agent.model.AgentModelClient.ModelConfig? {
+    ): io.github.mangi.eta.agent.model.provider.AgentModelClient.ModelConfig? {
         RuntimeConfigRepository.callAiEndpointModelConfig(
             explicitModelId = explicitModelId,
             preferredKeywords = preferredKeywords,

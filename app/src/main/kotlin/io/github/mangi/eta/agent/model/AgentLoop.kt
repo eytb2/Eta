@@ -1,10 +1,12 @@
 package io.github.mangi.eta.agent.model
 
-import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
+import io.github.mangi.eta.core.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -12,6 +14,19 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import org.json.JSONArray
 import org.json.JSONObject
+import io.github.mangi.eta.agent.model.format.AgentTraceFormatter
+import io.github.mangi.eta.agent.model.format.CitationFormatter
+import io.github.mangi.eta.agent.model.format.CitationSource
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentModelFailure
+import io.github.mangi.eta.agent.model.provider.AgentModelRetry
+import io.github.mangi.eta.agent.model.provider.AgentProviderClient
+import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
+import io.github.mangi.eta.agent.model.provider.AssistantStopReason
+import io.github.mangi.eta.agent.model.provider.ProviderEvent
+import io.github.mangi.eta.agent.model.provider.ProviderRequest
+import io.github.mangi.eta.agent.model.provider.ProviderRequestPurpose
+import io.github.mangi.eta.agent.model.provider.ProviderResponse
 
 /**
  * 单次 Agent run 的纯编排循环。
@@ -58,10 +73,14 @@ internal class AgentLoop(
     private val PARALLEL_READ_TOOLS = setOf("read_file", "stat_file", "list_directory", "glob_files", "grep_files")
     private var availableToolNames = emptySet<String>()
     private val accumulatedReasoning = StringBuilder()
+    private val thinkingBlockStartMs = mutableMapOf<Pair<Int, Int>, Long>()
     private val sensitiveToolCallIds = linkedSetOf<String>()
     private val toolBatchLock = Any()
     private var pendingToolImageMessage: JSONObject? = null
+    private var pendingToolResultImages = emptyMap<String, List<AgentModelClient.ModelImage>>()
     private val turnMetrics = TurnMetricsAccumulator()
+    private val fetchedWebSources = mutableListOf<CitationSource>()
+    private val searchedWebSources = mutableListOf<CitationSource>()
     private var precedingTools: JSONArray? = null
     private val context = AgentContextSession(
         config, messages, systemCount, operationId, provider, runController,
@@ -78,6 +97,31 @@ internal class AgentLoop(
 
     private fun appendMessage(message: JSONObject) {
         messages.put(message)
+        transcript.put(message)
+    }
+
+    /**
+     * 运行中插话等持久消息必须落在瞬态工具观察截图（`_eta_observation`）之前，
+     * 避免下轮摘除尾部截图时改变该消息的前缀位置并击穿提示缓存断点。
+     */
+    private fun appendMessageBeforePendingObservation(message: JSONObject) {
+        val pending = pendingToolImageMessage
+        var inserted = false
+        if (pending != null) {
+            for (index in messages.length() - 1 downTo 0) {
+                if (messages.optJSONObject(index) === pending) {
+                    for (shift in messages.length() downTo index + 1) {
+                        messages.put(shift, messages.get(shift - 1))
+                    }
+                    messages.put(index, message)
+                    inserted = true
+                    break
+                }
+            }
+        }
+        if (!inserted) {
+            messages.put(message)
+        }
         transcript.put(message)
     }
 
@@ -120,100 +164,121 @@ internal class AgentLoop(
             }
             publishTranscript()
             if (purpose.allowsTools) context.compact()
-            val requestMessages = AssistantScreenContextProjection.project(
+            var requestMessages = AssistantScreenContextProjection.project(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
             var roundInputTokens: Int? = null
             var roundUsage: AgentTokenUsage? = null
             var stepStartedAtMs = monotonicNowMs()
             var firstTokenAtMs: Long? = null
+            var lastTextBlockIndex: Int? = null
+            var lastTextBlockChars = 0
             val reasoningLengthBeforeRound = accumulatedReasoning.length
-// 上下文溢出兜底（本地 2026-11-01，适配上游用量/计时逻辑）：未配置 context window
-            // 时预防性压缩不会触发，上下文涨满后服务商返回 CONTEXT_OVERFLOW（不可重试）。
-            // 此时强制压缩一次再重试本轮，会话得以继续；同时回填检测到的真实窗口。
-            // 工具链中间（有 pending 签名响应）无法压缩，保持原失败路径。
             val completedRound = run overflowLoop@{
                 var overflowRetried = false
-                // 本轮是否已触发服务端托管工具（如 web_search）。托管工具由供应商计费且可能带副作用，
-                // AgentModelRetry 已因此拒绝重放该轮；这里的溢出兜底也必须遵守同一约束。
-                var roundHostedToolStarted = false
+                var hostedToolStarted = false
                 try {
                     while (true) {
                         try {
+                            return@overflowLoop modelRetry.complete(
+                    initialRound = round,
+                    request = ProviderRequest(config, requestMessages, roundTools, sessionId, purpose, pendingToolResultImages),
+                    provider = provider,
+                    controller = runController,
+                    onEvent = { event ->
+                        if (event is AgentEvent.RoundStarted) {
+                            roundInputTokens = null
+                            roundUsage = null
                             stepStartedAtMs = monotonicNowMs()
                             firstTokenAtMs = null
-                            val response = modelRetry.complete(
-                                initialRound = round,
-                                request = ProviderRequest(config, requestMessages, roundTools, sessionId, purpose),
-                                provider = provider,
-                                controller = runController,
-                                onEvent = { event ->
-                                    if (event is AgentEvent.RoundStarted) {
-                                        roundInputTokens = null
-                                        roundUsage = null
-                                        stepStartedAtMs = monotonicNowMs()
-                                        firstTokenAtMs = null
-                                    }
-                                    onEvent(event)
-                                },
-                                onProviderEvent = { attemptRound, providerEvent ->
-                                    if (!purpose.allowsTools && (providerEvent is ProviderEvent.HostedToolStarted ||
-                                            providerEvent is ProviderEvent.SearchSuggestions ||
-                                            providerEvent is ProviderEvent.BlockStart && providerEvent.kind == AssistantBlockKind.TOOL_CALL)) {
-                                        throw AgentModelFailure("REPLY_REWRITE_TOOL_CALL", false, "改写回复时模型请求了工具，已停止；原回复未改变。")
-                                    }
-                                    if (providerEvent is ProviderEvent.HostedToolStarted) {
-                                        roundHostedToolStarted = true
-                                    }
-                                    if (providerEvent is ProviderEvent.RequestStarted) {
-                                        stepStartedAtMs = monotonicNowMs()
-                                        firstTokenAtMs = null
-                                    }
-                                    if (firstTokenAtMs == null &&
-                                        providerEvent is ProviderEvent.BlockDelta &&
-                                        providerEvent.delta.isNotEmpty()
-                                    ) {
-                                        firstTokenAtMs = monotonicNowMs()
-                                    }
-                                    if (providerEvent is ProviderEvent.Usage) {
-                                        roundUsage = providerEvent.usage
-                                        roundInputTokens = providerEvent.contextInputTokens ?: roundInputTokens
-                                    }
-                                    if (providerEvent is ProviderEvent.BlockDelta &&
-                                        providerEvent.kind == AssistantBlockKind.THINKING
-                                    ) {
-                                        accumulatedReasoning.append(providerEvent.delta)
-                                    }
-                                    if (providerEvent !is ProviderEvent.Usage) {
-                                        providerEvent.toAgentEvent(attemptRound)?.let(onEvent)
-                                    }
-                                },
-                                discardAttemptReasoning = { accumulatedReasoning.setLength(reasoningLengthBeforeRound) },
-                            ).also { response ->
-                                rejectContentFilter(response.response)
-                                if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(response.response)
+                            lastTextBlockIndex = null
+                            lastTextBlockChars = 0
+                        }
+                        onEvent(event)
+                    },
+                    onProviderEvent = { attemptRound, providerEvent ->
+                        if (!purpose.allowsTools && (providerEvent is ProviderEvent.HostedToolStarted ||
+                                providerEvent is ProviderEvent.BlockStart && providerEvent.kind == AssistantBlockKind.TOOL_CALL)) {
+                            throw AgentModelFailure(
+                                "REPLY_REWRITE_TOOL_CALL",
+                                false,
+                                AppStrings.get(
+                                    R.string.loop_err_reply_rewrite_tool_call,
+                                    "改写回复时模型请求了工具，已停止；原回复未改变。",
+                                ),
+                            )
+                        }
+                        if (providerEvent is ProviderEvent.HostedToolStarted) hostedToolStarted = true
+                        if (providerEvent is ProviderEvent.RequestStarted) {
+                            stepStartedAtMs = monotonicNowMs()
+                            firstTokenAtMs = null
+                        }
+                        if (firstTokenAtMs == null &&
+                            providerEvent is ProviderEvent.BlockDelta &&
+                            providerEvent.delta.isNotEmpty()
+                        ) {
+                            firstTokenAtMs = monotonicNowMs()
+                        }
+                        if (providerEvent is ProviderEvent.Usage) {
+                            roundUsage = providerEvent.usage
+                            roundInputTokens = providerEvent.contextInputTokens ?: roundInputTokens
+                        }
+                        if (providerEvent is ProviderEvent.BlockStart &&
+                            providerEvent.kind == AssistantBlockKind.THINKING
+                        ) {
+                            thinkingBlockStartMs[attemptRound to providerEvent.index] = monotonicNowMs()
+                        }
+                        if (providerEvent is ProviderEvent.BlockDelta &&
+                            providerEvent.kind == AssistantBlockKind.THINKING
+                        ) {
+                            thinkingBlockStartMs.putIfAbsent(attemptRound to providerEvent.index, monotonicNowMs())
+                            accumulatedReasoning.append(providerEvent.delta)
+                        }
+                        if (providerEvent is ProviderEvent.BlockDelta &&
+                            providerEvent.kind == AssistantBlockKind.TEXT
+                        ) {
+                            if (lastTextBlockIndex != providerEvent.index) {
+                                lastTextBlockIndex = providerEvent.index
+                                lastTextBlockChars = 0
                             }
-                            return@overflowLoop response
+                            lastTextBlockChars += providerEvent.delta.length
+                        }
+                        if (providerEvent is ProviderEvent.BlockEnd &&
+                            providerEvent.kind == AssistantBlockKind.TEXT
+                        ) {
+                            lastTextBlockIndex = providerEvent.index
+                            lastTextBlockChars = providerEvent.content.length
+                        }
+                        if (providerEvent !is ProviderEvent.Usage) {
+                            providerEvent.toAgentEvent(attemptRound)?.let(onEvent)
+                        }
+                    },
+                    discardAttemptReasoning = { accumulatedReasoning.setLength(reasoningLengthBeforeRound) },
+                ).also { response ->
+                    rejectContentFilter(response.response)
+                    if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(response.response)
+                }
                         } catch (failure: AgentModelFailure) {
                             if (failure.code != "CONTEXT_OVERFLOW" || !purpose.allowsTools || overflowRetried ||
-                                roundHostedToolStarted || SignedToolContext.hasPendingResponse(messages)
+                                hostedToolStarted || SignedToolContext.hasPendingResponse(messages)
                             ) throw failure
                             overflowRetried = true
                             failure.detectedContextWindow?.let(onContextWindowDetected)
-                            onEvent(
-                                AgentEvent.ContextCompaction(
-                                    operationId, AgentEvent.ContextCompaction.PHASE_STARTED,
-                                    roundInputTokens, reasonCode = "CONTEXT_OVERFLOW",
-                                )
-                            )
+                            onEvent(AgentEvent.ContextCompaction(
+                                operationId, AgentEvent.ContextCompaction.PHASE_STARTED,
+                                roundInputTokens, reasonCode = "CONTEXT_OVERFLOW",
+                            ))
                             context.compact(force = true, allowEmergencyPrune = true)
+                            // Re-project the compacted transcript; retrying the old list would overflow again.
+                            requestMessages = AssistantScreenContextProjection.project(
+                                roleplayContext?.projectMessages(messages) ?: messages,
+                            )
                         }
                     }
                     @Suppress("UNREACHABLE_CODE")
                     error("unreachable")
                 } finally {
-                    // 同一回合的重试仍需原始观察；整个回合结束后才移除截图。
-                    discardPendingToolImageMessage()
+                    clearPendingToolImages()
                 }
             }
             val completedAtMs = monotonicNowMs()
@@ -228,10 +293,24 @@ internal class AgentLoop(
             val assistantMessage = providerResponse.assistantMessage
             val toolCalls = AgentConversationCodec.parseToolCalls(assistantMessage)
             if (!purpose.allowsTools && toolCalls.isNotEmpty()) {
-                throw AgentModelFailure("REPLY_REWRITE_TOOL_CALL", false, "改写回复时模型请求了工具，已停止；原回复未改变。")
+                throw AgentModelFailure(
+                    "REPLY_REWRITE_TOOL_CALL",
+                    false,
+                    AppStrings.get(
+                        R.string.loop_err_reply_rewrite_tool_call,
+                        "改写回复时模型请求了工具，已停止；原回复未改变。",
+                    ),
+                )
             }
             if (purpose == ProviderRequestPurpose.REPLY_REWRITE && providerResponse.stopReason != AssistantStopReason.END_TURN) {
-                throw AgentModelFailure("REPLY_REWRITE_INCOMPLETE", false, "模型未返回完整的改写回复；原回复未改变。")
+                throw AgentModelFailure(
+                    "REPLY_REWRITE_INCOMPLETE",
+                    false,
+                    AppStrings.get(
+                        R.string.loop_err_reply_rewrite_incomplete,
+                        "模型未返回完整的改写回复；原回复未改变。",
+                    ),
+                )
             }
             val assistantReasoning = assistantMessage.optString("reasoning_content")
             if (
@@ -269,6 +348,7 @@ internal class AgentLoop(
             if (toolCalls.isNotEmpty()) {
                 val outcomes = executeToolBatch(round, toolCalls, providerResponse.stopReason)
                 outcomes.forEach { outcome ->
+                    collectLocalWebSources(outcome)
                     appendMessage(AgentConversationCodec.toolResultMessage(outcome.call, outcome.result))
                 }
                 publishTranscript()
@@ -296,6 +376,23 @@ internal class AgentLoop(
                 continue
             }
 
+            if (lastTextBlockIndex != null && (fetchedWebSources.isNotEmpty() || searchedWebSources.isNotEmpty())) {
+                val localSources = CitationFormatter.merge(fetchedWebSources, searchedWebSources)
+                if (localSources.isNotEmpty()) {
+                    onEvent(
+                        AgentEvent.AssistantBlockEnd(
+                            round = round,
+                            kind = AgentEvent.AssistantBlockKind.TEXT,
+                            index = lastTextBlockIndex!!,
+                            contentChars = lastTextBlockChars,
+                            sources = localSources,
+                        ),
+                    )
+                }
+                fetchedWebSources.clear()
+                searchedWebSources.clear()
+            }
+
             publishTranscript()
 
             // assistant 已自然结束时再检查 steering。这样补充消息不会丢掉刚完成的回答。
@@ -307,7 +404,21 @@ internal class AgentLoop(
             val content = assistantMessage.optString("content").trim()
             if (content.isBlank() || content == "null") {
                 val finishReason = assistantMessage.optString("finish_reason")
-                error("模型接口第 $round 轮返回为空${finishReason.takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()}")
+                val message = if (finishReason.isNotBlank()) {
+                    AppStrings.get(
+                        R.string.loop_err_empty_response_reason,
+                        "模型接口第 %1\$d 轮返回为空：%2\$s",
+                        round,
+                        finishReason,
+                    )
+                } else {
+                    AppStrings.get(
+                        R.string.loop_err_empty_response,
+                        "模型接口第 %1\$d 轮返回为空",
+                        round,
+                    )
+                }
+                error(message)
             }
 
             publishTranscript()
@@ -335,10 +446,17 @@ internal class AgentLoop(
         throw AgentModelFailure(
             "MODEL_CONTENT_FILTER",
             false,
-            buildString {
-                append("模型服务商拦截了本次回复，未完成的内容已丢弃。")
-                explanation?.let { append("服务商说明：").append(it) }
-                append("请修改或删除触发拦截的请求后重试，或换用其他模型。")
+            if (explanation != null) {
+                AppStrings.get(
+                    R.string.loop_err_content_filter_detail,
+                    "模型服务商拦截了本次回复，未完成的内容已丢弃。服务商说明：%1\$s请修改或删除触发拦截的请求后重试，或换用其他模型。",
+                    explanation,
+                )
+            } else {
+                AppStrings.get(
+                    R.string.loop_err_content_filter,
+                    "模型服务商拦截了本次回复，未完成的内容已丢弃。请修改或删除触发拦截的请求后重试，或换用其他模型。",
+                )
             },
         )
     }
@@ -350,25 +468,63 @@ internal class AgentLoop(
         if (content.isNotBlank() && content != "null") return
         throw when (response.stopReason) {
             AssistantStopReason.OUTPUT_LIMIT ->
-                AgentModelFailure("MODEL_OUTPUT_LIMIT", false, "模型输出额度已耗尽但未生成正文，请检查输出上限或降低思考强度。")
-            else -> AgentModelFailure("MODEL_EMPTY_RESPONSE", false, "模型未返回正文或工具调用，请检查服务商状态。")
+                AgentModelFailure(
+                    "MODEL_OUTPUT_LIMIT",
+                    false,
+                    AppStrings.get(
+                        R.string.loop_err_output_limit,
+                        "模型输出额度已耗尽但未生成正文，请检查输出上限或降低思考强度。",
+                    ),
+                )
+            else -> AgentModelFailure(
+                "MODEL_EMPTY_RESPONSE",
+                false,
+                AppStrings.get(
+                    R.string.loop_err_empty_model_response,
+                    "模型未返回正文或工具调用，请检查服务商状态。",
+                ),
+            )
         }
     }
 
     private fun appendPendingSteeringMessage(): Boolean {
         val supplement = runController.pollSteeringMessage() ?: return false
-        appendMessage(steeringMessage(supplement))
+        appendMessageBeforePendingObservation(steeringMessage(supplement))
         context.userAppended()
         turnMetrics.reset()
+        fetchedWebSources.clear()
+        searchedWebSources.clear()
         return true
     }
 
     private fun appendPendingSteeringOrSeal(): Boolean {
         val supplement = runController.pollSteeringOrSeal() ?: return false
-        appendMessage(steeringMessage(supplement))
+        appendMessageBeforePendingObservation(steeringMessage(supplement))
         context.userAppended()
         turnMetrics.reset()
+        fetchedWebSources.clear()
+        searchedWebSources.clear()
         return true
+    }
+
+    private fun collectLocalWebSources(outcome: ToolOutcome) {
+        val name = outcome.call.name
+        if (name != "fetch_url" && name != "web_search") return
+        val payload = runCatching { JSONObject(outcome.result.content) }.getOrNull() ?: return
+        if (!payload.optBoolean("ok", false)) return
+        if (name == "fetch_url") {
+            val url = payload.optString("final_url").ifBlank { payload.optString("requested_url") }
+            val title = if (payload.isNull("title")) "" else payload.optString("title")
+            if (url.isNotBlank()) fetchedWebSources += CitationSource(url = url, title = title)
+            return
+        }
+        val results = payload.optJSONArray("results") ?: return
+        for (index in 0 until results.length()) {
+            val item = results.optJSONObject(index) ?: continue
+            val url = item.optString("url")
+            val title = if (item.isNull("title")) "" else item.optString("title")
+            if (url.isNotBlank()) searchedWebSources += CitationSource(url = url, title = title)
+        }
     }
 
     private fun steeringPrompt(supplement: String): String =
@@ -377,6 +533,7 @@ internal class AgentLoop(
     private fun steeringMessage(supplement: String): JSONObject =
         AgentConversationCodec.userTextMessage(steeringPrompt(supplement))
             .put("_eta_message_id", "user-$operationId-supplement-${++supplementIndex}")
+            .put("_eta_steering", true)
 
     private fun executeToolBatch(
         round: Int,
@@ -608,16 +765,15 @@ internal class AgentLoop(
         }
 
         // 工具截图是瞬时观察，不是会话资产。下一次思考消费后立即删除。
-        discardPendingToolImageMessage()
-        val images = imageOutcomes.flatMap { outcome -> outcome.result.images }
-        val toolNames = imageOutcomes
-            .map { outcome -> outcome.call.name }
-            .distinct()
-            .joinToString(", ")
-        pendingToolImageMessage = AgentConversationCodec.userMessage(
-            text = "Latest observation image(s) returned by tool(s): $toolNames.",
-            images = images,
-        ).put("_eta_observation", true).also(messages::put)
+        if (provider.capabilities.toolResultImages) {
+            pendingToolResultImages = imageOutcomes.associate { it.call.id to it.result.images }
+        } else {
+            val toolNames = imageOutcomes.map { it.call.name }.distinct().joinToString(", ")
+            pendingToolImageMessage = AgentConversationCodec.userMessage(
+                text = "Latest observation image(s) returned by tool(s): $toolNames.",
+                images = imageOutcomes.flatMap { it.result.images },
+            ).put("_eta_observation", true).also(messages::put)
+        }
 
         imageOutcomes.forEach { outcome ->
             onEvent(
@@ -631,7 +787,8 @@ internal class AgentLoop(
         }
     }
 
-    private fun discardPendingToolImageMessage() {
+    private fun clearPendingToolImages() {
+        pendingToolResultImages = emptyMap()
         val pending = pendingToolImageMessage ?: return
         pendingToolImageMessage = null
         for (index in messages.length() - 1 downTo 0) {
@@ -652,6 +809,7 @@ internal class AgentLoop(
                 index = index,
                 blockId = blockId,
                 name = name,
+                startedAtEpochMs = if (kind == AssistantBlockKind.THINKING) System.currentTimeMillis() else null,
             )
             is ProviderEvent.BlockDelta -> AgentEvent.AssistantBlockDelta(
                 round = round,
@@ -668,6 +826,13 @@ internal class AgentLoop(
                 name = name,
                 contentChars = content.length,
                 replacementContent = content.takeIf { replaceContent },
+                elapsedMs = if (kind == AssistantBlockKind.THINKING) {
+                    thinkingBlockStartMs.remove(round to index)
+                        ?.let { startedAt -> (monotonicNowMs() - startedAt).coerceAtLeast(0L) }
+                } else {
+                    null
+                },
+                sources = sources,
             )
             is ProviderEvent.Usage -> AgentEvent.UsageReceived(round = round, usage = usage)
             is ProviderEvent.HostedToolStarted -> AgentEvent.HostedToolStarted(
@@ -681,7 +846,6 @@ internal class AgentLoop(
                 name = name,
                 success = success,
             )
-            is ProviderEvent.SearchSuggestions -> AgentEvent.SearchSuggestions(round, index, html)
             is ProviderEvent.Completed -> null
         }
 

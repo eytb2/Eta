@@ -8,10 +8,10 @@ import okhttp3.Callback
 import okhttp3.Response
 import java.io.IOException
 import android.util.Base64
-import io.github.mangi.eta.agent.model.AgentHttpClient
-import io.github.mangi.eta.agent.model.AgentModelClient
-import io.github.mangi.eta.agent.model.ProviderRequestHeaders
-import io.github.mangi.eta.agent.model.ProviderUrls
+import io.github.mangi.eta.agent.model.provider.AgentHttpClient
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.ProviderRequestHeaders
+import io.github.mangi.eta.agent.model.provider.ProviderUrls
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody

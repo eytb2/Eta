@@ -1,5 +1,9 @@
 package io.github.mangi.eta.agent.terminal
 
+import io.github.mangi.eta.agent.terminal.linux.SharedFolderKind
+import io.github.mangi.eta.agent.terminal.linux.SharedFolderMount
+import io.github.mangi.eta.agent.terminal.linux.SharedFolderMounts
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

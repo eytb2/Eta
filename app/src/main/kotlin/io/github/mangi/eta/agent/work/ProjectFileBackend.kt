@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.work
 
+import io.github.mangi.eta.agent.terminal.files.*
 import io.github.mangi.eta.agent.terminal.*
 
 /** Rechecks canonical paths on every operation. Arbitrary Shell is separately denied by WorkSession. */

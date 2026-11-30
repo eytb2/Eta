@@ -1,12 +1,29 @@
 package io.github.mangi.eta.agent.model
 
-import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
+import io.github.mangi.eta.agent.runtime.AgentRuntimeRunExecutor
+import io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
+import io.github.mangi.eta.agent.model.catalog.AgentToolCatalog
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentModelExecutionException
+import io.github.mangi.eta.agent.model.provider.AgentModelFailure
+import io.github.mangi.eta.agent.model.provider.AgentProviderClient
+import io.github.mangi.eta.agent.model.provider.AnthropicEphemeralState
+import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
+import io.github.mangi.eta.agent.model.provider.EndpointKind
+import io.github.mangi.eta.agent.model.provider.ProviderCapabilities
+import io.github.mangi.eta.agent.model.provider.ProviderEvent
+import io.github.mangi.eta.agent.model.provider.ProviderRequest
+import io.github.mangi.eta.agent.model.provider.ProviderRequestPurpose
+import io.github.mangi.eta.agent.model.provider.ProviderResponse
+import io.github.mangi.eta.agent.model.provider.openai.ResponsesEphemeralState
 
 class AgentContextCompactionTest {
     @Test
@@ -251,6 +268,7 @@ class AgentContextCompactionTest {
     fun explicitOverflowTriggersCompactionAndReplaysToCompletion() {
         var normalRequests = 0
         var summaryRequests = 0
+        val requestSizes = mutableListOf<Int>()
         val result = AgentModelClient.complete(
             config, "继续", AgentModelClient.ToolExecutor { error("不应执行工具") },
             history = history(), provider = provider { request, emit ->
@@ -258,14 +276,19 @@ class AgentContextCompactionTest {
                     summaryRequests++
                     response("之前的任务已完成。")
                 } else if (normalRequests++ == 0) {
+                    requestSizes += request.messages.toString().length
                     emit(ProviderEvent.BlockDelta(AssistantBlockKind.THINKING, 0, "失败思考"))
                     throw AgentModelFailure("CONTEXT_OVERFLOW", false, "fixture")
-                } else response("完成")
+                } else {
+                    requestSizes += request.messages.toString().length
+                    response("完成")
+                }
             },
         )
         assertEquals("完成", result.content)
         assertEquals(2, normalRequests)
         assertEquals(1, summaryRequests)
+        assertTrue("Retry must use the compacted transcript", requestSizes[1] < requestSizes[0])
     }
 
     @Test
@@ -486,6 +509,61 @@ class AgentContextCompactionTest {
         assertEquals(2, attempts)
         assertEquals("fold-2", secondCompacted.archiveId)
         assertTrue(secondCompacted.messages.toString().contains("fold-2"))
+    }
+
+    @Test
+    fun manualCompactionIncludesConversationHistoryInRunToolsMatchingChat() {
+        assertTrue(AgentRuntimeRunExecutor.supportsHistoryTool(AgentRuntimeWire.OP_CHAT))
+        assertTrue(AgentRuntimeRunExecutor.supportsHistoryTool(AgentRuntimeWire.OP_COMPACT))
+        assertFalse(AgentRuntimeRunExecutor.supportsHistoryTool(AgentRuntimeWire.OP_REWRITE_REPLY))
+
+        val chatAdditionalTools = AgentRuntimeRunExecutor.buildRunTools(
+            mcpTools = JSONArray(),
+            subagentAllowed = true,
+            includeHistoryTool = AgentRuntimeRunExecutor.supportsHistoryTool(AgentRuntimeWire.OP_CHAT),
+            includeCharacterMemoryTools = false,
+        )
+        val compactAdditionalTools = AgentRuntimeRunExecutor.buildRunTools(
+            mcpTools = JSONArray(),
+            subagentAllowed = true,
+            includeHistoryTool = AgentRuntimeRunExecutor.supportsHistoryTool(AgentRuntimeWire.OP_COMPACT),
+            includeCharacterMemoryTools = false,
+        )
+        assertEquals(chatAdditionalTools.toString(), compactAdditionalTools.toString())
+
+        val capturedRequests = mutableListOf<ProviderRequest>()
+        val recordingProvider = provider { request, _ ->
+            capturedRequests += request
+            response("已完成。")
+        }
+
+        AgentModelClient.complete(
+            config = config,
+            prompt = "继续",
+            toolExecutor = AgentModelClient.ToolExecutor { error("不应执行工具") },
+            history = history(),
+            provider = recordingProvider,
+            sessionId = "manual-compact-session",
+            additionalTools = chatAdditionalTools,
+        )
+        AgentModelClient.complete(
+            config = config,
+            prompt = "",
+            toolExecutor = AgentModelClient.ToolExecutor { error("不应执行工具") },
+            history = history(),
+            provider = recordingProvider,
+            sessionId = "manual-compact-session",
+            compactOnly = true,
+            additionalTools = compactAdditionalTools,
+        )
+
+        val chatRequest = capturedRequests.first { it.purpose == ProviderRequestPurpose.CHAT }
+        val compactRequest = capturedRequests.first { it.purpose == ProviderRequestPurpose.COMPACTION }
+        val compactToolNames = (0 until compactRequest.effectiveTools.length()).map { index ->
+            compactRequest.effectiveTools.getJSONObject(index).getJSONObject("function").getString("name")
+        }
+        assertTrue(AgentConversationToolCatalog.READ_HISTORY in compactToolNames)
+        assertEquals(chatRequest.effectiveTools.toString(), compactRequest.effectiveTools.toString())
     }
 
     private fun history() = (1..6).flatMap { turn -> listOf(

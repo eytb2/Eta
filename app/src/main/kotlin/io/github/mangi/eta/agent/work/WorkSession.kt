@@ -1,7 +1,7 @@
 package io.github.mangi.eta.agent.work
 
-import io.github.mangi.eta.agent.model.AgentModelClient
-import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.tool.AgentPlanTool
 import io.github.mangi.eta.agent.tool.AskQuestionTool
 import org.json.JSONArray
@@ -94,9 +94,9 @@ internal class WorkSession(
         val app = store.directory.parentFile?.parentFile ?: return emptyList()
         val hosts = listOf(store.directory.parentFile!!.canonicalPath, java.io.File(app, "shared_prefs").canonicalPath, java.io.File(app, "databases").canonicalPath)
         if (env == "android") return hosts
-        return io.github.mangi.eta.agent.terminal.SharedFolderMounts.current().flatMap { mount ->
+        return io.github.mangi.eta.agent.terminal.linux.SharedFolderMounts.current().flatMap { mount ->
             val source = java.io.File(mount.sourcePath).canonicalPath
-            val target = io.github.mangi.eta.agent.terminal.SharedFolderMounts.LINUX_MOUNTS_ROOT + "/" + mount.name
+            val target = io.github.mangi.eta.agent.terminal.linux.SharedFolderMounts.LINUX_MOUNTS_ROOT + "/" + mount.name
             hosts.mapNotNull { protected -> when {
                 ProjectInstructions.within(source, protected) -> target + protected.removePrefix(source)
                 ProjectInstructions.within(protected, source) -> target

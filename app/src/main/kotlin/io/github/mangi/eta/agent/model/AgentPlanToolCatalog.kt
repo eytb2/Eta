@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.model
 
+import io.github.mangi.eta.agent.model.catalog.AgentToolSchema
+
 import io.github.mangi.eta.agent.tool.AgentPlanTool
 import org.json.JSONArray
 import org.json.JSONObject

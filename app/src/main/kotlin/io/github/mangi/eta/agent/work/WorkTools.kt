@@ -1,7 +1,7 @@
 package io.github.mangi.eta.agent.work
 
-import io.github.mangi.eta.agent.model.AgentModelClient
-import io.github.mangi.eta.agent.model.AgentToolSchema
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.catalog.AgentToolSchema
 import io.github.mangi.eta.agent.terminal.UnifiedDiff
 import org.json.JSONArray
 import org.json.JSONObject

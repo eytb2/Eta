@@ -4,9 +4,9 @@ import android.app.Application
 import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.eta.config.Prefs
-import io.github.mangi.eta.core.HookInstallation
-import io.github.mangi.eta.core.HookRegistrar
-import io.github.mangi.eta.core.HookSupport
+import io.github.mangi.eta.hook.support.HookInstallation
+import io.github.mangi.eta.hook.support.HookRegistrar
+import io.github.mangi.eta.hook.support.HookSupport
 import io.github.mangi.eta.core.ModuleLogger
 import io.github.mangi.eta.core.safeLogType
 import java.io.ByteArrayOutputStream

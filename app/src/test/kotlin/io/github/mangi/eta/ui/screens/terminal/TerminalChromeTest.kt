@@ -30,9 +30,8 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
 import io.github.mangi.eta.data.model.AppearanceSettings
-import io.github.mangi.eta.data.model.AppearanceUiStyle
 import io.github.mangi.eta.ui.app.AgentAppTheme
-import io.github.mangi.eta.ui.app.ConsoleSessionUi
+import io.github.mangi.eta.ui.state.ConsoleSessionUi
 import java.time.Duration
 import kotlinx.coroutines.launch
 import org.junit.Assert.*
@@ -48,7 +47,7 @@ import org.robolectric.annotation.Config
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 open class TerminalChromeTest {
     @Test fun environmentsAndNewSessionRemainVisibleOnNarrowScreensAndLargeFonts() {
-        for (style in AppearanceUiStyle.entries) for (width in listOf(280, 360)) for (font in listOf(1f, 1.6f)) {
+        for (width in listOf(280, 360)) for (font in listOf(1f, 1.6f)) {
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
             val activity = controller.get()
             activity.enableEdgeToEdge()
@@ -64,7 +63,7 @@ open class TerminalChromeTest {
             var body = Rect.Zero
             try {
                 mount(activity, scope, recomposer) {
-                    AgentAppTheme(AppearanceSettings(uiStyle = style), applyInterfaceScale = false) {
+                    AgentAppTheme(AppearanceSettings()) {
                         CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
                             Column(Modifier.width(width.dp)) {
                                 TerminalToolbar(
@@ -100,8 +99,8 @@ open class TerminalChromeTest {
                 for (label in listOf(android, linux)) {
                     val node = environmentTab(label)
                     val bounds = node.boundsInRoot
-                    assertTrue("$style width=$width font=$font: $label must be visible: $bounds", bounds.width > 40 && bounds.height > 20)
-                    assertTrue("$style viewport=$width font=$font bounds=$bounds header=$header", bounds.left >= 0 && bounds.right <= width + 1)
+                    assertTrue("Miuix width=$width font=$font: $label must be visible: $bounds", bounds.width > 40 && bounds.height > 20)
+                    assertTrue("Miuix viewport=$width font=$font bounds=$bounds header=$header", bounds.left >= 0 && bounds.right <= width + 1)
                     assertTrue(bounds.top >= header.top && bounds.bottom <= header.bottom + 1)
                     flatten(node).forEach { textNode ->
                         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
@@ -154,7 +153,7 @@ open class TerminalChromeTest {
         val recomposer = androidx.compose.runtime.Recomposer(scope.coroutineContext)
         try {
             mount(activity, scope, recomposer) {
-                AgentAppTheme(AppearanceSettings(uiStyle = AppearanceUiStyle.COUI), applyInterfaceScale = false) {
+                AgentAppTheme(AppearanceSettings()) {
                     TerminalToolbar(TerminalEnvironment.ANDROID, TerminalEnvironment.DEBIAN, {}, 2, false,
                         { calls[0]++ }, { calls[1]++ }, TerminalModeTarget.BLOCKS, { calls[2]++ }, onBack = {})
                 }
