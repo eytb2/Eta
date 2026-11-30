@@ -10,6 +10,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class CallAiAudioConverterTest {
+    @Test fun `float samples become saturated little endian PCM and invalid values become silence`() {
+        val pcm = CallAiAudioConverter.floatMonoToPcm16(floatArrayOf(-2f, -1f, -0.5f, 0f, 0.5f, 1f, 2f, Float.NaN, Float.POSITIVE_INFINITY))
+        val buffer = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        val actual = List(pcm.size / 2) { buffer.short.toInt() }
+        assertEquals(listOf(-32768, -32768, -16384, 0, 16384, 32767, 32767, 0, 0), actual)
+    }
+
     @Test
     fun `pcm16MonoToWav wraps valid header and round-trips to 16kHz PCM`() {
         val sampleCount = 3200

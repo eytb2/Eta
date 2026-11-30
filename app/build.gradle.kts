@@ -5,6 +5,30 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+abstract class PrepareCallAiTts : Exec() {
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val assetsDirectory: org.gradle.api.file.DirectoryProperty
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val jniDirectory: org.gradle.api.file.DirectoryProperty
+}
+
+// Pinned speech assets and native libraries are generated, never checked into Git.
+val embeddedTtsOutput = layout.buildDirectory.dir("generated/callai-tts")
+val prepareCallAiTts = tasks.register<PrepareCallAiTts>("prepareCallAiTts") {
+    inputs.files(rootProject.file("scripts/prepare-callai-tts.py"), rootProject.file("gradle/callai-embedded-tts.json"))
+    assetsDirectory.set(embeddedTtsOutput.map { it.dir("assets") })
+    jniDirectory.set(embeddedTtsOutput.map { it.dir("jniLibs") })
+    outputs.file(embeddedTtsOutput.map { it.file("model-version.txt") })
+    commandLine("python3", rootProject.file("scripts/prepare-callai-tts.py"),
+        "--manifest", rootProject.file("gradle/callai-embedded-tts.json"),
+        "--cache", rootProject.file(".model-cache"), "--output", embeddedTtsOutput.get().asFile)
+    if (gradle.startParameter.isOffline) args("--offline")
+    System.getProperty("https.proxyHost")?.let { host ->
+        environment("HTTPS_PROXY", "http://$host:${System.getProperty("https.proxyPort") ?: "7897"}")
+    }
+}
+tasks.named("preBuild").configure { dependsOn(prepareCallAiTts) }
+
 val releaseStoreFile = System.getenv("ETA_RELEASE_STORE_FILE")
     ?: file("${rootDir}/keystore/release.jks").takeIf { it.exists() }?.absolutePath
 val releaseStorePassword = System.getenv("ETA_RELEASE_STORE_PASSWORD") ?: "eta123456"
@@ -40,8 +64,8 @@ android {
         minSdk = 33
         targetSdk = 37
         // versionCode 规则：yyyyMMdd + 两位当日序号（01 起），发版时随 versionName 一起手动递增。
-        versionCode = 2026113002
-        versionName = "3.5.3"
+        versionCode = 2026113003
+        versionName = "3.5.4"
 
         ndk {
             // 同时过滤本地与依赖 AAR 的原生库，确保 APK 仅包含 ARM64。
@@ -163,6 +187,13 @@ androidComponents {
         variant.outputs.forEach { output ->
             output.outputFileName.set(output.versionName.map { "Eta-v$it.apk" })
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareCallAiTts) { it.assetsDirectory }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(prepareCallAiTts) { it.jniDirectory }
     }
 }
 

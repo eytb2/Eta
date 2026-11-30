@@ -270,6 +270,7 @@ internal fun CallAiSettingsScreen(
         "强制 Eta 内置语音合成",
         "仅用小米原厂语音合成",
         "本机离线神经 TTS（Kokoro / Sherpa）",
+        "Eta 内置 Matcha（离线，无需独立应用）",
     )
 
     val noteText = stringResource(R.string.call_ai_settings_note)
@@ -361,7 +362,9 @@ internal fun CallAiSettingsScreen(
                 },
             )
             CallAiDividerIfCoui()
-            if (settings.ttsBackend == CallAiTtsBackend.LOCAL_OFFLINE) CallAiArrowRow(
+            if (settings.ttsBackend == CallAiTtsBackend.EMBEDDED_MATCHA) SpeechNote(
+                "当前 Matcha 中英单音色已内置；推理库和模型均在 Eta 内，无需另装 TTS 应用。大模型生成文字后，在本机合成并发送至通话音轨。",
+            ) else if (settings.ttsBackend == CallAiTtsBackend.LOCAL_OFFLINE) CallAiArrowRow(
                 title = "本地音色设置与试听",
                 summary = "使用独立的本机离线引擎。打开引擎应用选择音色；失败时是否使用小米原厂合成，仍由原厂回退开关控制。",
                 onClick = {
@@ -393,7 +396,7 @@ internal fun CallAiSettingsScreen(
                         onChange = { v -> updateSettings { it.copy(translateTargetLang = v) } },
                     )
                 }
-                if (settings.ttsBackend != CallAiTtsBackend.LOCAL_OFFLINE) SpeechField(
+                if (settings.ttsBackend !in setOf(CallAiTtsBackend.LOCAL_OFFLINE, CallAiTtsBackend.EMBEDDED_MATCHA)) SpeechField(
                     label = stringResource(R.string.call_ai_tts_voice_label),
                     value = settings.ttsVoice,
                     onChange = { v -> updateSettings { it.copy(ttsVoice = v.trim()) } },

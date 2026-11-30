@@ -50,6 +50,17 @@ internal object CallAiAudioConverter {
         }
     }
 
+    fun floatMonoToPcm16(samples: FloatArray): ByteArray {
+        val output = ByteArray(samples.size * 2)
+        for (i in samples.indices) {
+            val value = samples[i].takeIf { it.isFinite() } ?: 0f
+            val sample = (value.coerceIn(-1f, 1f) * 32768f).roundToInt().coerceIn(-32768, 32767)
+            output[i * 2] = (sample and 0xff).toByte()
+            output[i * 2 + 1] = (sample shr 8).toByte()
+        }
+        return output
+    }
+
     fun hasSpeechEnergy(pcm: ByteArray): Boolean {
         if (pcm.size < MIN_SPEECH_PCM_BYTES) return false
         val sampleCount = pcm.size / 2

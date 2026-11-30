@@ -1,6 +1,7 @@
 package io.github.mangi.eta
 
 import io.github.mangi.eta.agent.voice.SpeechOssUpload
+import io.github.mangi.eta.agent.callai.CallAiEmbeddedTts
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.os.Handler
@@ -86,6 +87,11 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         super.onTrimMemory(level)
         if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+            applicationScope.launch { CallAiEmbeddedTts.releaseIfIdle() }
+        }
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             BrowserSessionRegistry.releaseIdlePages()
         }
@@ -93,6 +99,7 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
 
     override fun onLowMemory() {
         super.onLowMemory()
+        applicationScope.launch { CallAiEmbeddedTts.releaseIfIdle() }
         BrowserSessionRegistry.releaseIdlePages()
     }
 

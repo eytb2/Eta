@@ -85,3 +85,9 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
+
+# Sherpa JNI resolves configuration fields, GeneratedAudio and callbacks by fixed names.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# JNI invokes this exact typed callback signature; INDY lambdas only expose the erased bridge.
+-keep class io.github.mangi.eta.agent.callai.CallAiTtsCallback { *; }

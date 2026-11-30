@@ -22,6 +22,7 @@ internal enum class CallAiTtsBackend {
     ETA_SPEECH,
     STOCK,
     LOCAL_OFFLINE,
+    EMBEDDED_MATCHA,
 }
 
 /**

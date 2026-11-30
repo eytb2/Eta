@@ -271,7 +271,11 @@ internal object CallAiServiceBackend {
             putBoolean(KEY_OK, true)
             putBoolean(KEY_FALLBACK_STOCK, false)
             putParcelable(KEY_PCM_PFD, pfd)
-            putString(KEY_TTS_SOURCE, if (settings.ttsBackend == CallAiTtsBackend.LOCAL_OFFLINE) "offline:${settings.localTtsEngine}" else settings.ttsBackend.name.lowercase())
+            putString(KEY_TTS_SOURCE, when (settings.ttsBackend) {
+                CallAiTtsBackend.EMBEDDED_MATCHA -> "embedded:matcha-zh-en"
+                CallAiTtsBackend.LOCAL_OFFLINE -> "offline:${settings.localTtsEngine}"
+                else -> settings.ttsBackend.name.lowercase()
+            })
         }
     }
 
@@ -290,6 +294,7 @@ internal object CallAiServiceBackend {
             }
             CallAiTtsBackend.ETA_SPEECH -> synthesizeViaEtaSpeech(context, text)
             CallAiTtsBackend.LOCAL_OFFLINE -> CallAiLocalTts.synthesize(context, text, settings.localTtsEngine, settings.localTtsVoice, settings.ttsSpeed)
+            CallAiTtsBackend.EMBEDDED_MATCHA -> CallAiEmbeddedTts.synthesize(context, text, settings.ttsSpeed)
             CallAiTtsBackend.AUTO -> {
                 val openAiTtsCfg = resolveEndpointWithRemoteDiscovery(
                     explicitModelId = settings.ttsModelId,
@@ -426,6 +431,7 @@ internal object CallAiServiceBackend {
         val ttsSummary = when (settings.ttsBackend) {
             CallAiTtsBackend.STOCK -> "仅使用小米原厂 TTS"
             CallAiTtsBackend.LOCAL_OFFLINE -> "本机离线引擎（需安装模型，可在引擎应用中选择音色）"
+            CallAiTtsBackend.EMBEDDED_MATCHA -> "Eta 内置 Matcha，中英单音色，完全在 Eta 内合成"
             CallAiTtsBackend.ETA_SPEECH -> {
                 val speechCfg = SpeechSettingsRepository.settings()
                 if (speechCfg.tts != TtsProvider.NONE) "Eta 内置合成 (${speechCfg.tts.name})" else "Eta TTS 未配置"

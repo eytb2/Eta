@@ -1,0 +1,18 @@
+{
+  "version": "matcha-zh-en-sherpa-2.0.2",
+  "archive": "matcha-zh-en-2.0.2.apk",
+  "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-apk/resolve/cd7d1ad0b9d8d61f2f52be62524a3ed152522879/tts-engine-new/2.0.2/sherpa-onnx-2.0.2-arm64-v8a-zho-tts-engine-matcha-icefall-zh-en.apk",
+  "sha256": "608c831c9b0e9b847f93026310b4aefc1ecc15a83820e317621fff1bb38d4da9",
+  "entries": {
+    "assets/matcha-icefall-zh-en/README.md": "assets/callai-tts/matcha-icefall-zh-en/README.md",
+    "assets/matcha-icefall-zh-en/date-zh.fst": "assets/callai-tts/matcha-icefall-zh-en/date-zh.fst",
+    "assets/matcha-icefall-zh-en/lexicon.txt": "assets/callai-tts/matcha-icefall-zh-en/lexicon.txt",
+    "assets/matcha-icefall-zh-en/model-steps-3.onnx": "assets/callai-tts/matcha-icefall-zh-en/model-steps-3.onnx",
+    "assets/matcha-icefall-zh-en/number-zh.fst": "assets/callai-tts/matcha-icefall-zh-en/number-zh.fst",
+    "assets/matcha-icefall-zh-en/phone-zh.fst": "assets/callai-tts/matcha-icefall-zh-en/phone-zh.fst",
+    "assets/matcha-icefall-zh-en/tokens.txt": "assets/callai-tts/matcha-icefall-zh-en/tokens.txt",
+    "assets/vocos-16khz-univ.onnx": "assets/callai-tts/vocos-16khz-univ.onnx",
+    "lib/arm64-v8a/libonnxruntime.so": "jniLibs/arm64-v8a/libonnxruntime.so",
+    "lib/arm64-v8a/libsherpa-onnx-jni.so": "jniLibs/arm64-v8a/libsherpa-onnx-jni.so"
+  }
+}
