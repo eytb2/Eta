@@ -91,6 +91,71 @@ class WorkCoreTest {
         val timed = WorkBudget(JSONObject().put("max_seconds", 2)) { time }
         timed.check(); time = 2_000_000_000L; fails { timed.check() }
     }
+    @Test fun activeJobWaitsDoNotTripNoProgressButFastPollingStillDoes() {
+        val args = JSONObject().put("action", "wait").put("job_id", "job-1").put("wait_ms", 1000)
+        val result = JSONObject().put("ok", true).put("job_id", "job-1")
+            .put("running", true).put("wait_timed_out", true)
+        val waiting = WorkBudget(JSONObject().put("repeat_limit", 2))
+        repeat(6) { waiting.tool("terminal_job", args.toString(), result.toString()) }
+        waiting.check()
+        val polling = WorkBudget(JSONObject().put("repeat_limit", 2))
+        args.put("wait_ms", 0)
+        polling.tool("terminal_job", args.toString(), result.toString())
+        fails { polling.tool("terminal_job", args.toString(), result.toString()) }
+        val completed = WorkBudget(JSONObject().put("repeat_limit", 2))
+        args.put("wait_ms", 1000); result.put("running", false).put("wait_timed_out", false)
+        completed.tool("terminal_job", args.toString(), result.toString())
+        fails { completed.tool("terminal_job", args.toString(), result.toString()) }
+    }
+    @Test fun unknownEffectsAllowJobObservationButNeverStartOrStop() {
+        val store = WorkStore(temp.newFolder("job-observation"))
+        store.configure(JSONObject().put("restricted", true))
+        val work = WorkSession(store, "chat", "run", "inspect job")
+        store.update(work.taskId) { it.put("operations", JSONArray().put(
+            JSONObject().put("id", "uncertain").put("tool", "terminal").put("state", "unknown"))) }
+        var calls = 0
+        val raw = AgentModelClient.ToolExecutor {
+            calls++
+            AgentModelClient.ToolResult("{\"ok\":true,\"running\":true,\"job_id\":\"job-1\",\"wait_timed_out\":true}")
+        }
+        fun call(action: String) = JSONObject(work.wrap(raw).execute(AgentModelClient.ToolCall(
+            "observe-$action", "terminal_job", JSONObject().put("action", action).put("job_id", "job-1").toString())).content)
+        for (action in listOf("list", "read", "wait")) assertTrue(call(action).getBoolean("ok"))
+        for (action in listOf("start", "stop")) assertEquals("TOOL_OUTCOME_UNKNOWN", call(action).getString("code"))
+        assertEquals(3, calls)
+        assertEquals("unknown", work.record().getJSONArray("operations").getJSONObject(0).getString("state"))
+        assertEquals(0, work.record().getJSONArray("pending").length())
+    }
+    @Test fun timedOutFileReadDoesNotBecomeAnUnknownSideEffect() {
+        val store = WorkStore(temp.newFolder("read-timeout"))
+        val work = WorkSession(store, "chat", "run", "inspect")
+        val raw = AgentModelClient.ToolExecutor { call ->
+            AgentModelClient.ToolResult(if (call.name == "read_file")
+                "{\"ok\":false,\"code\":\"FILE_TIMEOUT\",\"timed_out\":true}" else "{\"ok\":true}")
+        }
+        work.wrap(raw).execute(AgentModelClient.ToolCall("read", "read_file", "{}"))
+        assertEquals("failed", work.record().getJSONArray("operations").getJSONObject(0).getString("state"))
+        val next = work.wrap(raw).execute(AgentModelClient.ToolCall("next", "terminal", "{\"command\":\"echo next\"}"))
+        assertTrue(JSONObject(next.content).getBoolean("ok"))
+    }
+    @Test fun explicitContinueResumesPlanAndEvidenceInTheSameConversation() {
+        val f = fixture()
+        val target = File(f.root, "proof").apply { writeText("verified") }
+        assertTrue(f.call("read_file", f.args(target.path), "previous-proof").getBoolean("ok"))
+        val plan = JSONObject().put("plan", JSONArray().put(JSONObject().put("id", "a")
+            .put("step", "inspect").put("status", "in_progress")))
+        assertTrue(f.call("update_plan", plan).getBoolean("ok"))
+        f.work.finish(false, "interrupted")
+        val resumed = WorkSession(f.store, "chat", "new-run", "继续")
+        assertEquals(f.work.taskId, resumed.taskId)
+        assertEquals(1, resumed.record().getJSONArray("steps").length())
+        plan.getJSONArray("plan").getJSONObject(0).put("status", "completed")
+            .put("evidence_ids", JSONArray().put("previous-proof"))
+        val result = resumed.wrap(f.raw).execute(AgentModelClient.ToolCall("finish-plan", "update_plan", plan.toString()))
+        assertTrue(result.content, JSONObject(result.content).getBoolean("ok"))
+        assertNotEquals(f.work.taskId, WorkSession(f.store, "other-chat", "other-run", "继续").taskId)
+        assertNotEquals(f.work.taskId, WorkSession(f.store, "chat", "different-run", "开始另一项工作").taskId)
+    }
     private class Fixture(val root: File, val store: WorkStore) {
         val work = WorkSession(store, "chat", "run", "edit project")
         var commandCalls = 0
