@@ -82,6 +82,8 @@ fun AgentToolsScreen(
     if (showWorkCenter) io.github.mangi.eta.ui.components.WorkCenterDialog(
         onDismiss = { showWorkCenter = false },
         onResume = { id, reply -> onAction(AgentToolsAction.ResumeWorkTask(id, reply)) },
+        onOpenConversation = { id -> onAction(AgentToolsAction.OpenWorkConversation(id)) },
+        onOpenPermissions = { onAction(AgentToolsAction.OpenPermissions) },
     )
     val context = LocalContext.current
     remember(context.applicationContext) {

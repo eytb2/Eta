@@ -103,6 +103,7 @@ internal class AgentRuntimeRunExecutor(
         var cancelled = false
         var checkpointRecorder: AgentRunCheckpointRecorder? = null
         var work: io.github.mangi.eta.agent.work.WorkSession? = null
+        var diagnosticRunCode: String? = null
         val projectHistoryReaders = mutableMapOf<String, ConversationHistoryTool>()
         val timing = AgentRunTiming(AndroidAgentLogger)
 
@@ -557,6 +558,8 @@ internal class AgentRuntimeRunExecutor(
             ConversationMemoryPins.forget(memoryConversationId)
             cancelled = runController.isCancelled || throwable is AgentRunCancelledException
             val modelFailure = throwable as? AgentModelExecutionException
+            diagnosticRunCode = if (cancelled) "CANCELLED" else
+                (modelFailure?.cause as? AgentModelFailure)?.code ?: (throwable as? AgentModelFailure)?.code
             val message = if (cancelled) {
                 AppStrings.get(R.string.runtime_err_stopped, "已停止")
             } else {
@@ -606,7 +609,7 @@ internal class AgentRuntimeRunExecutor(
             runCatching { browserBinding?.close() }
         }
 
-        runCatching { work?.finish(result.ok, result.error.orEmpty()) }.onFailure {
+        runCatching { work?.finish(result.ok, result.error.orEmpty(), diagnosticRunCode) }.onFailure {
             AndroidAgentLogger.error("Persistent task completion write failed: type=${it.safeLogType()}")
         }
         if (cancelled && session.isTerminal) {

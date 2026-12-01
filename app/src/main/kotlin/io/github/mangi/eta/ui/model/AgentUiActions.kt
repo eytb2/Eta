@@ -50,6 +50,7 @@ sealed interface PermissionHealthAction {
 
 sealed interface AgentToolsAction {
     data class ResumeWorkTask(val id: String, val reply: String) : AgentToolsAction
+    data class OpenWorkConversation(val conversationId: String) : AgentToolsAction
     data object OpenEnhancements : AgentToolsAction
     data object OpenPermissions : AgentToolsAction
     data object NavigateBack : AgentToolsAction
