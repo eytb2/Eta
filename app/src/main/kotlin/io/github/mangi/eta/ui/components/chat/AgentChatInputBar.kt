@@ -1,9 +1,6 @@
 package io.github.mangi.eta.ui.components.chat
 
 import android.widget.Toast
-import io.github.mangi.eta.ui.voice.SpeechDictationButton
-import io.github.mangi.eta.ui.voice.SpeechInputFeedback
-import io.github.mangi.eta.ui.voice.rememberSpeechInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -88,7 +85,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,6 +133,11 @@ import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.label
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.mangi.eta.ui.components.SlashCommand
+import io.github.mangi.eta.ui.components.SlashCommandEffect
+import io.github.mangi.eta.ui.components.SlashCommands
+import io.github.mangi.eta.ui.components.ItemDescriptionDialog
+import io.github.mangi.eta.ui.components.EtaMonospace
 
 private val SendButtonVisualSize = ChatInputActionIconSize
 private val SendIconSize = 16.dp
@@ -714,6 +715,7 @@ internal fun AgentChatInputBar(
 
         if (showSlashHelp) {
             ItemDescriptionDialog(
+                show = true,
                 title = stringResource(R.string.slash_command_help_title),
                 description = SlashCommandHelpText(),
                 onDismiss = { showSlashHelp = false },

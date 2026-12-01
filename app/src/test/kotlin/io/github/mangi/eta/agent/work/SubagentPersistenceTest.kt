@@ -1,6 +1,6 @@
 package io.github.mangi.eta.agent.work
 
-import io.github.mangi.eta.agent.model.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.subagent.*
 import org.junit.Assert.*
 import org.junit.Rule

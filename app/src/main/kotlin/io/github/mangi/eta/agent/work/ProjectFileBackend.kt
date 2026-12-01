@@ -1,6 +1,8 @@
 package io.github.mangi.eta.agent.work
 
-import io.github.mangi.eta.agent.terminal.*
+import io.github.mangi.eta.agent.terminal.files.FileToolBackend
+import io.github.mangi.eta.agent.terminal.files.FileToolException
+import io.github.mangi.eta.agent.terminal.files.FileToolKind
 
 /** Rechecks canonical paths on every operation. Arbitrary Shell is separately denied by WorkSession. */
 internal class ProjectFileBackend(private val delegate: FileToolBackend, root: String, protectedRoots: List<String> = emptyList()) : FileToolBackend by delegate {

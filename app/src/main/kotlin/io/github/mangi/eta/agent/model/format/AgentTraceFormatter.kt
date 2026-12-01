@@ -304,13 +304,13 @@ internal class AgentTraceFormatter {
                 first == null -> AppStrings.get(R.string.trace_arg_ask_question, "询问用户")
                 total > 1 -> AppStrings.get(
                     R.string.trace_arg_ask_question_many,
-                    "询问用户 · %1$s 等 %2$d 项",
+                    "询问用户 · %1\$s 等 %2\$d 项",
                     first,
                     total,
                 )
                 else -> AppStrings.get(
                     R.string.trace_arg_ask_question_one,
-                    "询问用户 · %1$s",
+                    "询问用户 · %1\$s",
                     first,
                 )
             }

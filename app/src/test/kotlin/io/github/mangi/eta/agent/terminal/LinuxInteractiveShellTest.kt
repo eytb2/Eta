@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.terminal
 
+import io.github.mangi.eta.agent.terminal.linux.ProotCommandBuilder
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule

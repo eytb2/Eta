@@ -1,5 +1,8 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.model.AgentInteractionToolCatalog
+import io.github.mangi.eta.agent.model.AgentPlanToolCatalog
+import io.github.mangi.eta.agent.model.AgentVirtualDisplayToolCatalog
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.config.Prefs
 import org.json.JSONArray

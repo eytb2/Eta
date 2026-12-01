@@ -1,6 +1,6 @@
 package io.github.mangi.eta.agent.work
 
-import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import org.json.JSONObject
 
 /** Shared by parent, children and compaction. Zero means unlimited; limits never invent token usage. */

@@ -157,8 +157,12 @@ class AgentRuntimeRunExecutorCompactionTest {
             }
 
             assertTrue(AgentConversationToolCatalog.READ_HISTORY in compactToolNames)
-            assertEquals(chatTools.length(), compactTools.length())
-            assertEquals(chatTools.toString(), compactTools.toString())
+            // 本地定制：持久任务(work)工具仅在 OP_CHAT 注入，compact 目录是 chat 的子集
+            val chatToolNames = (0 until chatTools.length()).map { index ->
+                chatTools.getJSONObject(index).getJSONObject("function").getString("name")
+            }
+            assertTrue("compact 工具应为 chat 工具子集: $compactToolNames vs $chatToolNames",
+                compactToolNames.all { it in chatToolNames })
             assertEquals("none", compactBody.getString("tool_choice"))
         } finally {
             server.stop(0)

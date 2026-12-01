@@ -1,12 +1,13 @@
 package io.github.mangi.eta.agent.callai
 
 import io.github.mangi.eta.agent.model.AgentConversationCodec
-import io.github.mangi.eta.agent.model.AgentModelClient
-import io.github.mangi.eta.agent.model.AssistantStopReason
-import io.github.mangi.eta.agent.model.ProviderClientFactory
-import io.github.mangi.eta.agent.model.ProviderEvent
-import io.github.mangi.eta.agent.model.ProviderRequest
-import io.github.mangi.eta.agent.model.ProviderRequestPurpose
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
+import io.github.mangi.eta.agent.model.provider.AssistantStopReason
+import io.github.mangi.eta.agent.model.provider.ProviderClientFactory
+import io.github.mangi.eta.agent.model.provider.ProviderEvent
+import io.github.mangi.eta.agent.model.provider.ProviderRequest
+import io.github.mangi.eta.agent.model.provider.ProviderRequestPurpose
 import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.data.model.CallAiSettings
 import io.github.mangi.eta.data.model.CallAiTranslateMode
@@ -283,7 +284,7 @@ internal object CallAiHeadlessLlmClient {
                     controller,
                 ) { event ->
                     if (event is ProviderEvent.HostedToolStarted ||
-                        (event is ProviderEvent.BlockStart && event.kind == io.github.mangi.eta.agent.model.AssistantBlockKind.TOOL_CALL)
+                        (event is ProviderEvent.BlockStart && event.kind == io.github.mangi.eta.agent.model.provider.AssistantBlockKind.TOOL_CALL)
                     ) {
                         throw IllegalStateException("call_ai_tool_call_rejected")
                     }

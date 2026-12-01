@@ -130,6 +130,9 @@ import io.github.mangi.eta.ui.state.CharacterLibraryViewModel
 import io.github.mangi.eta.ui.state.CommunityCatalogViewModel
 import io.github.mangi.eta.ui.state.ConversationMarkdownExporter
 import io.github.mangi.eta.ui.state.buildToolsState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 
 /**
  * Agent App 根组件：持有本地导航栈，并把 Screen actions 交给 [AgentAppState]。
@@ -559,6 +562,11 @@ fun AgentAppRoot(
                             state = toolsState,
                             onAction = { action ->
                                 when (action) {
+                                    is AgentToolsAction.ResumeWorkTask -> {
+                                        requestExecutionNotifications()
+                                        navigator.popToHome()
+                                        agentState.resumeWorkTask(action.id, action.reply)
+                                    }
                                     AgentToolsAction.NavigateBack -> popRoute()
                                     AgentToolsAction.OpenBrowser -> openConversationBrowser()
                                     AgentToolsAction.OpenWebToolsSettings -> pushRoute(AppRoute.WebToolsSettings)

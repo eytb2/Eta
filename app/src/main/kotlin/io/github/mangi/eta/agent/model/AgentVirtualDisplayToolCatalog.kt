@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.agent.phone.display.VirtualDisplayTools
+import io.github.mangi.eta.agent.model.catalog.AgentToolSchema
 import org.json.JSONArray
 import org.json.JSONObject
 

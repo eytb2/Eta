@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.NoSuchFileException
+import io.github.mangi.eta.agent.terminal.UnifiedDiff
 import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject

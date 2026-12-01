@@ -1,9 +1,11 @@
 package io.github.mangi.eta.agent.work
 
-import io.github.mangi.eta.agent.model.AgentModelClient
-import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.agent.terminal.*
+import io.github.mangi.eta.agent.terminal.files.FileToolDispatcher
+import io.github.mangi.eta.agent.terminal.files.LocalFileToolBackend
 import io.github.mangi.eta.agent.tool.AgentPlanTool
 import org.json.JSONArray
 import org.json.JSONObject

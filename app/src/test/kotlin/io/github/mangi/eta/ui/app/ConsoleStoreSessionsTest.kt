@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.app
 
 import org.robolectric.RuntimeEnvironment
 import io.github.mangi.eta.agent.terminal.TerminalEnvironment
+import io.github.mangi.eta.ui.state.ConsoleStore
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

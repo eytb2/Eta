@@ -52,7 +52,6 @@ internal class VirtualDisplayActivity : ComponentActivity() {
                     .collectAsState(initialAppearance)
                 AgentAppTheme(
                     appearance = appearance,
-                    applyInterfaceScale = true,
                     onResolvedDarkModeChange = { isDark ->
                         val style = if (isDark) {
                             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)

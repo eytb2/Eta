@@ -22,12 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-    val state by store.uiState.collectAsStateWithLifecycle()
-    val terminalState by terminalStore.uiState.collectAsStateWithLifecycle()
-    val selectingText by store.selectingText.collectAsState()
-    val fullscreen by store.fullscreen.collectAsState()
-    val twoRowsExtraKeys by store.twoRowsExtraKeys.collectAsState()
-    val fontSizeSp by store.fontSizeSp.collectAsState()
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,9 +36,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.termux.view.TerminalView
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.terminal.TerminalModifiers
+import io.github.mangi.eta.ui.components.EtaMonospace
+import io.github.mangi.eta.ui.state.ConsoleStore
+import io.github.mangi.eta.ui.state.ConsoleUiState
+import io.github.mangi.eta.ui.state.UserTerminalStore
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** 终端入口：PTY 可用时默认进入交互式控制台，块式终端作为“跑一条命令看结果”的简洁模式。 */
+@Composable
+internal fun TerminalEntryScreen(
+    terminalStore: UserTerminalStore,
+    consoleStore: ConsoleStore,
+    onOpenEnvironment: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
     val consoleState by consoleStore.uiState.collectAsStateWithLifecycle()
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle, terminalStore, consoleStore) {
@@ -55,22 +68,6 @@ import io.github.mangi.eta.agent.terminal.TerminalModifiers
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-/** 终端入口：PTY 可用时默认进入交互式控制台，块式终端作为“跑一条命令看结果”的简洁模式。 */
-@Composable
-internal fun TerminalEntryScreen(
-    terminalStore: UserTerminalStore,
-    consoleStore: ConsoleStore,
-    onOpenEnvironment: () -> Unit,
-    onBack: (() -> Unit)? = null,
-) {
-import io.github.mangi.eta.ui.state.ConsoleStore
-import io.github.mangi.eta.ui.state.ConsoleUiState
-import io.github.mangi.eta.ui.state.UserTerminalStore
-import io.github.mangi.eta.ui.components.EtaMonospace
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
     var consoleMode by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         terminalStore.refreshLinuxReady()
@@ -117,9 +114,13 @@ internal fun ConsoleScreen(
     onOpenEnvironment: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
-import androidx.compose.runtime.collectAsState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.derivedStateOf
+    val state by store.uiState.collectAsStateWithLifecycle()
+    val terminalState by terminalStore.uiState.collectAsStateWithLifecycle()
+    val selectingText by store.selectingText.collectAsState()
+    val fullscreen by store.fullscreen.collectAsState()
+    val twoRowsExtraKeys by store.twoRowsExtraKeys.collectAsState()
+    val fontSizeSp by store.fontSizeSp.collectAsState()
+
     var showTasks by remember { mutableStateOf(false) }
     var showSessions by remember { mutableStateOf(false) }
     var showManage by remember { mutableStateOf(false) }

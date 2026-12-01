@@ -152,7 +152,7 @@ internal fun UserTerminalScreen(
             onBack = onBack,
         )
         ConsoleSessionTabs(
-            sessions = state.sessions.map { io.github.mangi.eta.ui.app.ConsoleSessionUi(it.id, it.environment, exited = !it.alive) },
+            sessions = state.sessions.map { io.github.mangi.eta.ui.state.ConsoleSessionUi(it.id, it.environment, exited = !it.alive) },
             activeSessionId = state.activeSessionId,
             onSelect = store::switchSession,
             onClose = store::closeSession,

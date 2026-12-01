@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33, 36], application = Application::class)
+@Config(sdk = [34, 36], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TerminalGeometryTest {
     private fun emulator() = TerminalEmulator(object : TerminalOutput() {

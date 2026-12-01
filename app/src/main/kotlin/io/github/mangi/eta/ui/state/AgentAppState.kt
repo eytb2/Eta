@@ -96,6 +96,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import android.text.format.DateFormat
+import io.github.mangi.eta.agent.runtime.GuiControlStatus
+import io.github.mangi.eta.ui.model.ConversationModeUi
+import io.github.mangi.eta.ui.model.ThinkingMessageUi
+import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 
 internal class AgentAppState(
     context: Context,
@@ -2992,6 +2997,7 @@ internal class AgentAppState(
                 val matched = snippets.isNotEmpty() ||
                     summary.id in persistedSearchMatches ||
                     summary.title.contains(query, ignoreCase = true) ||
+                    summary.characterName?.contains(query, ignoreCase = true) == true ||
                     summary.preview.contains(query, ignoreCase = true)
                 if (matched) summary.copy(searchSnippets = snippets) else null
             }
@@ -3003,6 +3009,7 @@ internal class AgentAppState(
             .let { archived ->
                 if (query.isBlank()) archived else archived.filter { summary ->
                     summary.title.contains(query, ignoreCase = true) ||
+                        summary.characterName?.contains(query, ignoreCase = true) == true ||
                         summary.preview.contains(query, ignoreCase = true)
                 }
             }
@@ -3123,6 +3130,7 @@ internal class AgentAppState(
 
     private companion object {
         const val MAX_TITLE_CHARS = 24
+        const val MAX_PREVIEW_CHARS = 48
         const val LEGACY_STOPPED_ERROR = "已停止"
         const val SYNTHETIC_STATUS_STOPPED = "eta_status:stopped"
 

@@ -1,7 +1,7 @@
 package io.github.mangi.eta.agent.work
 
 import android.content.Context
-import io.github.mangi.eta.agent.model.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.tool.AgentLocalTools
 import io.github.mangi.eta.core.AndroidAgentLogger
 import org.json.JSONObject

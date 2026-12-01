@@ -1,5 +1,8 @@
 package io.github.mangi.eta.agent.terminal.linux
 
+import io.github.mangi.eta.agent.terminal.linux.SharedFolderMount
+import io.github.mangi.eta.agent.terminal.linux.SharedFolderMounts
+import io.github.mangi.eta.agent.terminal.LinuxInteractiveShell
 import java.io.File
 import io.github.mangi.eta.agent.terminal.TerminalRuntime
 import io.github.mangi.eta.agent.terminal.shellQuote

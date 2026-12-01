@@ -376,9 +376,7 @@ internal class AgentRuntimeRunExecutor(
             val scheduledToolExecutor = ScheduledTaskToolExecutor(
                 context = appContext,
                 activeRunContext = scheduledRunContext,
-            ).also { tools ->
-                if (work != null) io.github.mangi.eta.agent.work.WorkTools.appendSchemas(tools)
-            }
+            )
             val imageGenEnabled = runBlocking {
                 runCatching { ImageGenSettingsRepository.settings().enabled }.getOrDefault(false)
             } && Prefs.isToolEnabled(ImageGenToolCatalog.TOOL_NAME) &&
@@ -405,6 +403,7 @@ internal class AgentRuntimeRunExecutor(
                 includeScheduledSelfRunTools = scheduledRunContext != null,
                 includeImageGenTool = imageGenEnabled,
             )
+            if (work != null) io.github.mangi.eta.agent.work.WorkTools.appendSchemas(runTools)
             val scheduledToolFilter: ((JSONArray) -> JSONArray)? =
                 if (scheduledRunContext != null && !scheduledRunContext.capabilities.guiTools) {
                     { sourceTools ->

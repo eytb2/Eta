@@ -29,7 +29,7 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TextStyle
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
-import io.github.mangi.eta.ui.app.ConsoleStore
+import io.github.mangi.eta.ui.state.ConsoleStore
 import kotlin.math.roundToInt
 
 private const val TAG = "TermuxTerminalView"

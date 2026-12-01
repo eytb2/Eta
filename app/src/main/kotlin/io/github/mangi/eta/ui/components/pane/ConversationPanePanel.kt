@@ -33,17 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
-                    },
-                    content = menuContent,
-                )
-            } else {
-                GlassPopup(
-                    show = showActionMenu,
-                    onDismissRequest = { showActionMenu = false },
-                    anchorBounds = rowBounds,
-                    backdrop = overlayBackdrop,
-                    content = menuContent,
-                )
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -117,6 +106,8 @@ import io.github.mangi.eta.ui.components.label
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import top.yukonga.miuix.kmp.icon.glass.Copy
+import top.yukonga.miuix.kmp.icon.glass.Info
 
 @Stable
 private class PaneBarInsets {
@@ -275,6 +266,7 @@ internal fun ConversationPanePanel(
                                             ConversationHistoryRow(
                                                 conversation = conversation,
                                                 selected = conversation.id == state.selectedConversationId,
+                                                backdrop = paneBackdrop,
                                                 onClick = { onConversationSelected(conversation.id) },
                                                 onSnippetClick = { messageId ->
                                                     onConversationSelectedAtMatch(conversation.id, messageId)
@@ -791,6 +783,17 @@ private fun ConversationHistoryRow(
                             modifier = Modifier.size(20.dp),
                             tint = summaryColor,
                         )
+                    },
+                    content = menuContent,
+                )
+            } else {
+                GlassPopup(
+                    show = showActionMenu,
+                    onDismissRequest = { showActionMenu = false },
+                    anchorBounds = rowBounds,
+                    backdrop = overlayBackdrop,
+                    content = menuContent,
+                )
             }
         }
     }

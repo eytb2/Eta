@@ -12,8 +12,8 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import io.github.mangi.eta.agent.callai.CallAiServiceBackend
-import io.github.mangi.eta.agent.runtime.AgentRuntimeConnection
-import io.github.mangi.eta.agent.runtime.AgentRuntimeWire
+import io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeConnection
+import io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.mangi.eta.core.ModuleLogger
 import io.github.mangi.eta.core.safeLogType
 import java.io.File

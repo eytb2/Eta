@@ -28,17 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.itos.coui.dialog.CouiDialogAction
-import com.itos.coui.dialog.CouiDialogPlacement
-import com.itos.coui.dialog.Dialog
-import com.itos.coui.layout.Divider
-import com.itos.coui.menu.rememberCouiWindowBackdrop
-import com.itos.coui.theme.CouiTheme
 import io.github.libxposed.service.XposedService
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
-import io.github.mangi.eta.data.model.AppearanceUiStyle
 import io.github.mangi.eta.data.model.CallAiAsrBackend
 import io.github.mangi.eta.data.model.CallAiSettings
 import io.github.mangi.eta.data.model.CallAiTranslateMode
@@ -49,23 +42,16 @@ import io.github.mangi.eta.data.model.enabledModel
 import io.github.mangi.eta.data.model.runtimeProviderType
 import io.github.mangi.eta.data.repository.ModelRepository
 import io.github.mangi.eta.data.repository.ProviderRepository
-import io.github.mangi.eta.data.repository.RemoteModelFetcher
+import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
-import io.github.mangi.eta.ui.app.EnhancementSettingsHistory
-import io.github.mangi.eta.ui.app.LocalUiStyle
-import io.github.mangi.eta.ui.components.MiuixScaffoldPage
+import io.github.mangi.eta.ui.state.EnhancementSettingsHistory
+import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.OptionalModelPickerContent
-import io.github.mangi.eta.ui.components.coui.CouiDropdownPreference
-import io.github.mangi.eta.ui.components.coui.CouiPageBottomSpacer
-import io.github.mangi.eta.ui.components.coui.CouiPreference
-import io.github.mangi.eta.ui.components.coui.CouiScaffoldPage
-import io.github.mangi.eta.ui.components.coui.CouiSwitchPreference
-import io.github.mangi.eta.ui.components.coui.rememberCouiDialogMaterial
+import io.github.mangi.eta.ui.components.SettingsTextField
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
-import io.github.mangi.eta.ui.voice.SpeechField
-import io.github.mangi.eta.ui.voice.SpeechFieldColumn
-import io.github.mangi.eta.ui.voice.SpeechGroupCard
-import io.github.mangi.eta.ui.voice.SpeechNote
+import io.github.mangi.eta.ui.screens.voice.SpeechFieldColumn
+import io.github.mangi.eta.ui.screens.voice.SpeechGroupCard
+import io.github.mangi.eta.ui.screens.voice.SpeechNote
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -384,24 +370,24 @@ internal fun CallAiSettingsScreen(
 
         SpeechGroupCard(title = stringResource(R.string.call_ai_group_advanced)) {
             SpeechFieldColumn {
-                SpeechField(
+                SettingsTextField(
                     label = stringResource(R.string.call_ai_asr_language_hint),
                     value = settings.asrLanguage,
                     onChange = { v -> updateSettings { it.copy(asrLanguage = v.trim()) } },
                 )
                 if (settings.translateMode == CallAiTranslateMode.TO_TARGET) {
-                    SpeechField(
+                    SettingsTextField(
                         label = stringResource(R.string.call_ai_translate_target_lang),
                         value = settings.translateTargetLang,
                         onChange = { v -> updateSettings { it.copy(translateTargetLang = v) } },
                     )
                 }
-                if (settings.ttsBackend !in setOf(CallAiTtsBackend.LOCAL_OFFLINE, CallAiTtsBackend.EMBEDDED_MATCHA)) SpeechField(
+                if (settings.ttsBackend !in setOf(CallAiTtsBackend.LOCAL_OFFLINE, CallAiTtsBackend.EMBEDDED_MATCHA)) SettingsTextField(
                     label = stringResource(R.string.call_ai_tts_voice_label),
                     value = settings.ttsVoice,
                     onChange = { v -> updateSettings { it.copy(ttsVoice = v.trim()) } },
                 )
-                SpeechField(
+                SettingsTextField(
                     label = stringResource(R.string.call_ai_llm_persona_hint),
                     value = settings.llmPersonaPrompt,
                     singleLine = false,
@@ -413,67 +399,29 @@ internal fun CallAiSettingsScreen(
         SpeechNote(noteText)
     }
 
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            CouiScaffoldPage(
-                title = pageTitle,
-                onBack = onBack,
-                overlay = {
-                    val dark = CouiTheme.isDark
-                    Dialog(
-                        visible = activePicker != null,
-                        onDismissRequest = { activePicker = null },
-                        dark = dark,
-                        title = pickerTitle,
-                        confirmAction = CouiDialogAction(
-                            text = stringResource(R.string.action_close),
-                            onClick = { activePicker = null },
-                        ),
-                        placement = CouiDialogPlacement.Bottom,
-                        material = rememberCouiDialogMaterial(dark),
-                        backdrop = rememberCouiWindowBackdrop(),
-                    ) {
-                        OptionalModelPickerContent(
-                            pickerState = pickerState,
-                            selectedSecondaryModelId = pickerSelectedId,
-                            followTitle = pickerFollowTitle,
-                            followSubtitle = pickerFollowSubtitle,
-                            onSelectModel = onPickerSelect,
-                        )
-                    }
-                },
+    ScaffoldPage(
+        title = pageTitle,
+        onBack = onBack,
+        overlay = {
+            OverlayBottomSheet(
+                show = activePicker != null,
+                title = pickerTitle,
+                onDismissRequest = { activePicker = null },
+                insideMargin = DpSize(0.dp, 0.dp),
             ) {
-                SectionsBody()
-                CouiPageBottomSpacer()
+                OptionalModelPickerContent(
+                    pickerState = pickerState,
+                    selectedSecondaryModelId = pickerSelectedId,
+                    followTitle = pickerFollowTitle,
+                    followSubtitle = pickerFollowSubtitle,
+                    onSelectModel = onPickerSelect,
+                )
             }
-        }
-
-        AppearanceUiStyle.MIUIX -> {
-            MiuixScaffoldPage(
-                title = pageTitle,
-                onBack = onBack,
-                overlay = {
-                    OverlayBottomSheet(
-                        show = activePicker != null,
-                        title = pickerTitle,
-                        onDismissRequest = { activePicker = null },
-                        insideMargin = DpSize(0.dp, 0.dp),
-                    ) {
-                        OptionalModelPickerContent(
-                            pickerState = pickerState,
-                            selectedSecondaryModelId = pickerSelectedId,
-                            followTitle = pickerFollowTitle,
-                            followSubtitle = pickerFollowSubtitle,
-                            onSelectModel = onPickerSelect,
-                        )
-                    }
-                },
-            ) {
-                item(key = "call_ai_sections") {
-                    Column {
-                        SectionsBody()
-                    }
-                }
+        },
+    ) {
+        item(key = "call_ai_sections") {
+            Column {
+                SectionsBody()
             }
         }
     }
@@ -547,20 +495,12 @@ private fun CallAiRemoteSwitchRow(
             }
         }
     }
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> CouiSwitchPreference(
-            title = title,
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onToggle,
-        )
-        AppearanceUiStyle.MIUIX -> SwitchPreference(
-            title = title,
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onToggle,
-        )
-    }
+    SwitchPreference(
+        title = title,
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onToggle,
+    )
 }
 
 @Composable
@@ -571,20 +511,12 @@ private fun CallAiDropdownRow(
     onSelect: (Int) -> Unit,
 ) {
     val safeIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> CouiDropdownPreference(
-            title = title,
-            items = items,
-            selectedIndex = safeIndex,
-            onSelectedIndexChange = onSelect,
-        )
-        AppearanceUiStyle.MIUIX -> OverlayDropdownPreference(
-            title = title,
-            items = items,
-            selectedIndex = safeIndex,
-            onSelectedIndexChange = onSelect,
-        )
-    }
+    OverlayDropdownPreference(
+        title = title,
+        items = items,
+        selectedIndex = safeIndex,
+        onSelectedIndexChange = onSelect,
+    )
 }
 
 @Composable
@@ -593,23 +525,14 @@ private fun CallAiArrowRow(
     summary: String,
     onClick: () -> Unit,
 ) {
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> CouiPreference(
-            title = title,
-            summary = summary,
-            onClick = onClick,
-        )
-        AppearanceUiStyle.MIUIX -> ArrowPreference(
-            title = title,
-            summary = summary,
-            onClick = onClick,
-        )
-    }
+    ArrowPreference(
+        title = title,
+        summary = summary,
+        onClick = onClick,
+    )
 }
 
 @Composable
 private fun ColumnScope.CallAiDividerIfCoui() {
-    if (LocalUiStyle.current == AppearanceUiStyle.COUI) {
-        Divider()
-    }
+    // 上游 v4.0.0 已移除 COUI 样式，不再需要额外分隔线；保留空实现以维持既有调用点。
 }

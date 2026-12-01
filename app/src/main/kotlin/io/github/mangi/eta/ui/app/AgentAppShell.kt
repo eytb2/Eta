@@ -17,12 +17,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-    is AppRoute.CallAiSettings -> stringResource(R.string.call_ai_settings_title)
-    is AppRoute.Characters -> stringResource(R.string.conversation_dock_characters)
-    is AppRoute.CharacterDetail -> stringResource(R.string.ui_misc_route_character_detail)
-    is AppRoute.CharacterEditor -> stringResource(R.string.ui_misc_route_character_editor)
-    is AppRoute.CharacterPersona -> stringResource(R.string.ui_misc_route_character_persona)
-    is AppRoute.CharacterMemory -> stringResource(R.string.ui_misc_route_character_memory)
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +73,7 @@ import top.yukonga.miuix.kmp.icon.glass.Computer
 import top.yukonga.miuix.kmp.icon.glass.GlobalVpn
 import top.yukonga.miuix.kmp.icon.glass.More
 import top.yukonga.miuix.kmp.icon.glass.NewMessage
+import top.yukonga.miuix.kmp.icon.glass.Search
 import top.yukonga.miuix.kmp.icon.glass.Sidebar
 import top.yukonga.miuix.kmp.icon.glass.VolumeOff
 import top.yukonga.miuix.kmp.icon.glass.VolumeUp
@@ -137,6 +132,48 @@ internal fun AgentAppShell(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val pageContent: @Composable () -> Unit = {
+        // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
+        val scrollBehavior = if (currentRoute is AppRoute.Home) null else MiuixScrollBehavior()
+        val pageBackdrop = rememberGlassBackdrop()
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets.safeDrawing.only(
+                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+            ),
+            topBar = {
+                if (currentRoute !is AppRoute.Settings && currentRoute !is AppRoute.Terminal) {
+                    AgentTopBar(
+                        route = currentRoute,
+                        isCurrentRoute = isCurrentRoute,
+                        scrollBehavior = scrollBehavior,
+                        backdrop = pageBackdrop,
+                        onBack = onBack,
+                        onOpenConversationPane = onOpenConversationPane,
+                        onNewConversation = onNewConversation,
+                        onOpenTerminal = onOpenTerminal,
+                        onOpenBrowser = onOpenBrowser,
+                        onOpenFind = onOpenFind,
+                        homeTitle = homeTitle,
+                        homeCharacter = homeCharacter,
+                        homeModelPickerState = homeModelPickerState,
+                        isHomeStreaming = isHomeStreaming,
+                        onHomeModelSelected = onHomeModelSelected,
+                        onOpenCharacter = onOpenCharacter,
+                    )
+                }
+            },
+        ) { padding ->
+            CompositionLocalProvider(LocalGlassPageBackdrop provides pageBackdrop) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .captureGlassBackdrop(pageBackdrop)
+                        .then(
+                            if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                            else Modifier,
+                        ),
+                ) {
+                    content(padding)
                 }
             }
         }
@@ -313,6 +350,7 @@ private fun HomeTopBar(
             ) {
                 centerContent()
             }
+            // 页内查找入口（本地功能：会话内查找并高亮）
             GlassIconButton(
                 onClick = onOpenFind,
                 backdrop = buttonBackdrop,
@@ -332,48 +370,6 @@ private fun HomeTopBar(
                 onOpenBrowser = onOpenBrowser,
             )
         }
-        // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
-        val scrollBehavior = if (currentRoute is AppRoute.Home) null else MiuixScrollBehavior()
-        val pageBackdrop = rememberGlassBackdrop()
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets.safeDrawing.only(
-                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-            ),
-            topBar = {
-                if (currentRoute !is AppRoute.Settings) {
-                    AgentTopBar(
-                        route = currentRoute,
-                        isCurrentRoute = isCurrentRoute,
-                        scrollBehavior = scrollBehavior,
-                        backdrop = pageBackdrop,
-                        onBack = onBack,
-                        onOpenConversationPane = onOpenConversationPane,
-                        onNewConversation = onNewConversation,
-                        onOpenTerminal = onOpenTerminal,
-                        onOpenBrowser = onOpenBrowser,
-                        onOpenFind = onOpenFind,
-                        homeTitle = homeTitle,
-                        homeCharacter = homeCharacter,
-                        homeModelPickerState = homeModelPickerState,
-                        isHomeStreaming = isHomeStreaming,
-                        onHomeModelSelected = onHomeModelSelected,
-                        onOpenCharacter = onOpenCharacter,
-                    )
-                }
-            },
-        ) { padding ->
-            CompositionLocalProvider(LocalGlassPageBackdrop provides pageBackdrop) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .captureGlassBackdrop(pageBackdrop)
-                        .then(
-                            if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                            else Modifier,
-                        ),
-                ) {
-                    content(padding)
     }
 }
 
@@ -497,17 +493,12 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.Subagents -> stringResource(R.string.ui_misc_route_subagents)
     is AppRoute.ConversationTitleSettings -> stringResource(R.string.conversation_title_settings_title)
     is AppRoute.AssistantOverlaySettings -> stringResource(R.string.assistant_overlay_settings_title)
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ShortText
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Terminal
+    is AppRoute.CallAiSettings -> stringResource(R.string.call_ai_settings_title)
+    is AppRoute.Characters -> stringResource(R.string.conversation_dock_characters)
+    is AppRoute.CharacterDetail -> stringResource(R.string.ui_misc_route_character_detail)
+    is AppRoute.CharacterEditor -> stringResource(R.string.ui_misc_route_character_editor)
+    is AppRoute.CharacterPersona -> stringResource(R.string.ui_misc_route_character_persona)
+    is AppRoute.CharacterMemory -> stringResource(R.string.ui_misc_route_character_memory)
     is AppRoute.Permissions -> stringResource(R.string.route_permissions)
     is AppRoute.SystemEnhance -> stringResource(R.string.route_system_enhancements)
     is AppRoute.Settings -> stringResource(R.string.route_settings)

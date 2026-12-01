@@ -41,10 +41,6 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.tool.AskQuestionItem
 import io.github.mangi.eta.agent.tool.AskQuestionTool
-import io.github.mangi.eta.data.model.AppearanceUiStyle
-import io.github.mangi.eta.ui.app.LocalUiStyle
-import io.github.mangi.eta.ui.components.coui.CouiButton
-import io.github.mangi.eta.ui.components.coui.CouiButtonRole
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
@@ -54,6 +50,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.eta.ui.components.chat.ChatCardCorner
+import io.github.mangi.eta.ui.components.chat.ChatCardOutlineAlpha
 
 /**
  * `ask_question` 的人机决策卡片。
@@ -172,34 +170,19 @@ internal fun AskQuestionCard(
                     .padding(top = 12.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                if (LocalUiStyle.current == AppearanceUiStyle.COUI) {
-                    CouiButton(
-                        text = stringResource(R.string.ask_question_submit),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            submitted = true
-                            onSubmitAnswer(AskQuestionTool.formatAnswer(items, selections))
-                        },
-                        enabled = canSubmit && anyAnswered,
-                        role = CouiButtonRole.Primary,
-                        minHeight = 34.dp,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                } else {
-                    TextButton(
-                        text = stringResource(R.string.ask_question_submit),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            submitted = true
-                            onSubmitAnswer(AskQuestionTool.formatAnswer(items, selections))
-                        },
-                        enabled = canSubmit && anyAnswered,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        minHeight = 34.dp,
-                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        textStyle = MiuixTheme.textStyles.body2,
-                    )
-                }
+                TextButton(
+                    text = stringResource(R.string.ask_question_submit),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        submitted = true
+                        onSubmitAnswer(AskQuestionTool.formatAnswer(items, selections))
+                    },
+                    enabled = canSubmit && anyAnswered,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    minHeight = 34.dp,
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    textStyle = MiuixTheme.textStyles.body2,
+                )
             }
         }
     }
