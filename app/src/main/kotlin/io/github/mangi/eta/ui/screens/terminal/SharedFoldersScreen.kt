@@ -149,11 +149,14 @@ internal fun SharedFoldersScreen(
         val mounted = mountStatus[mount.name] == true
         rootBusy = true
         coroutineScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                if (mounted) RootBindMounts.umount(shellSupervisor, mount)
-                else RootBindMounts.mount(shellSupervisor, mount)
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    if (mounted) RootBindMounts.umount(shellSupervisor, mount)
+                    else RootBindMounts.mount(shellSupervisor, mount)
+                }
+            } finally {
+                rootBusy = false
             }
-            rootBusy = false
             if (!result.ok) {
                 notice = context.getString(
                     if (mounted) R.string.shared_folders_error_unmount else R.string.shared_folders_error_mount,
@@ -168,10 +171,13 @@ internal fun SharedFoldersScreen(
         if (rootBusy || !rootGranted) return
         rootBusy = true
         coroutineScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                RootBindMounts.unmountAll(shellSupervisor, mounts)
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    RootBindMounts.unmountAll(shellSupervisor, mounts)
+                }
+            } finally {
+                rootBusy = false
             }
-            rootBusy = false
             if (!result.ok) {
                 notice = context.getString(R.string.shared_folders_error_unmount, result.message)
             }
@@ -210,27 +216,45 @@ internal fun SharedFoldersScreen(
         }
     }
     val activeRemoveTarget = removeTarget ?: retainedRemoveTarget
-    val onConfirmRemove: (SharedFolderMount) -> Unit = { target ->
-        val updated = mounts.filterNot { it.name == target.name }
-        if (SharedFolderMounts.save(updated)) {
-            mounts = updated
-            removeTarget = null
-            refreshSources(updated)
-            coroutineScope.launch(Dispatchers.IO) {
-                runOneShotShell(
-                    processSupervisor = shellSupervisor,
-                    identity = TerminalRuntime.defaultIdentity(TerminalEnvironment.ANDROID),
-                    command = "rmdir " +
-                        shellQuote("${SharedFolderMounts.ANDROID_MOUNTS_ROOT}/${target.name}") +
-                        " 2>/dev/null",
-                    timeoutSeconds = 10,
-                )
+    fun updateMount(target: SharedFolderMount, replacement: SharedFolderMount?) {
+        if (rootBusy) return
+        rootBusy = true
+        coroutineScope.launch {
+            try {
+                if (target.kind == SharedFolderKind.ROOT_BIND) {
+                    if (!rootGranted) {
+                        notice = context.getString(R.string.shared_folders_root_required)
+                        return@launch
+                    }
+                    val result = withContext(Dispatchers.IO) { RootBindMounts.umount(shellSupervisor, target) }
+                    if (!result.ok) {
+                        notice = context.getString(R.string.shared_folders_error_unmount, result.message)
+                        return@launch
+                    }
+                }
+                val updated = mounts.mapNotNull { if (it.name == target.name) replacement else it }
+                if (!SharedFolderMounts.save(updated)) {
+                    notice = context.getString(R.string.shared_folders_error_save)
+                    return@launch
+                }
+                mounts = updated
+                removeTarget = null
+                refreshSources(updated)
+                if (replacement == null) withContext(Dispatchers.IO) {
+                    runOneShotShell(
+                        processSupervisor = shellSupervisor,
+                        identity = TerminalRuntime.defaultIdentity(TerminalEnvironment.ANDROID),
+                        command = "rmdir ${shellQuote(RootBindMounts.hostTarget(target.name))} 2>/dev/null",
+                        timeoutSeconds = 10,
+                    )
+                }
+            } finally {
+                rootBusy = false
+                refreshMountStatus(mounts)
             }
-        } else {
-            notice = context.getString(R.string.shared_folders_error_save)
-            removeTarget = null
         }
     }
+    val onConfirmRemove: (SharedFolderMount) -> Unit = { updateMount(it, null) }
 
     ScaffoldPage(
         title = stringResource(R.string.shared_folders_title),
@@ -331,7 +355,7 @@ internal fun SharedFoldersScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { removeTarget = mount }) {
+                            IconButton(enabled = !rootBusy, onClick = { removeTarget = mount }) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = stringResource(R.string.action_delete),
@@ -339,6 +363,14 @@ internal fun SharedFoldersScreen(
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                 )
                             }
+                        },
+                    )
+                    top.yukonga.miuix.kmp.preference.SwitchPreference(
+                        title = stringResource(R.string.shared_folders_kind_root),
+                        checked = mount.kind == SharedFolderKind.ROOT_BIND,
+                        enabled = rootGranted && !rootBusy,
+                        onCheckedChange = { root ->
+                            updateMount(mount, mount.copy(kind = if (root) SharedFolderKind.ROOT_BIND else SharedFolderKind.PROOT_BIND))
                         },
                     )
                 }

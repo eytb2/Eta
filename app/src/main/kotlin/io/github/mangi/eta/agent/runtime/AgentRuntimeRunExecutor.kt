@@ -380,7 +380,7 @@ internal class AgentRuntimeRunExecutor(
             val imageGenEnabled = runBlocking {
                 runCatching { ImageGenSettingsRepository.settings().enabled }.getOrDefault(false)
             } && Prefs.isToolEnabled(ImageGenToolCatalog.TOOL_NAME) &&
-                request.operation == AgentRuntimeWire.OP_CHAT
+                supportsHistoryTool(request.operation)
             val isVoiceOverlay = request.handoff?.source == AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE
             val imageGenToolExecutor = ImageGenToolExecutor(
                 context = appContext,
@@ -403,7 +403,7 @@ internal class AgentRuntimeRunExecutor(
                 includeScheduledSelfRunTools = scheduledRunContext != null,
                 includeImageGenTool = imageGenEnabled,
             )
-            if (work != null) io.github.mangi.eta.agent.work.WorkTools.appendSchemas(runTools)
+            if (supportsHistoryTool(request.operation)) io.github.mangi.eta.agent.work.WorkTools.appendSchemas(runTools)
             val scheduledToolFilter: ((JSONArray) -> JSONArray)? =
                 if (scheduledRunContext != null && !scheduledRunContext.capabilities.guiTools) {
                     { sourceTools ->
