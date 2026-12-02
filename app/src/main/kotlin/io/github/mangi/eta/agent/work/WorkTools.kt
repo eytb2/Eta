@@ -81,6 +81,7 @@ internal class WorkTools(private val session: WorkSession) {
     private fun summary(task: JSONObject): JSONObject = JSONObject().put("ok", true).put("id", task.getString("id"))
         .put("goal", task.optString("goal").take(4000)).put("state", task.optString("state")).put("project_root", task.optString("project_root"))
         .put("steps", task.optJSONArray("steps") ?: JSONArray()).put("last_error", task.optString("last_error"))
+        .put("diagnosis", WorkDiagnostics.summaryJson(task))
         .put("evidence", JSONArray(task.optJSONArray("evidence")?.objects()?.takeLast(30).orEmpty()))
         .put("changes", task.optJSONArray("changes") ?: JSONArray())
         .put("unknown_operations", JSONArray(task.optJSONArray("operations")?.objects()?.filter { it.optString("state") == "unknown" }.orEmpty()))
@@ -204,7 +205,7 @@ internal class WorkTools(private val session: WorkSession) {
                 tools.put(AgentToolSchema.function(name, description, JSONObject().put("type", "object").put("properties", fields)
                     .put("required", JSONArray(listOf("action"))).put("additionalProperties", false)))
             }
-            add("task_control", "持久任务状态、作用域内任务检索、实际文件验收、结束任务与核实未知操作。先 get 再续跑；complete 不会替用户接受文件变更。",
+            add("task_control", "持久任务状态、失败分类与恢复建议、作用域内任务检索、实际文件验收、结束任务与核实未知操作。先 get 再续跑；complete 不会替用户接受文件变更。",
                 JSONObject().put("action", string("get/list/verify/complete/resolve_unknown"))
                     .put("path", string("verify 的项目文件绝对路径")).put("contains", string("必须包含的文本")).put("sha256", string("预期 SHA-256"))
                     .put("operation_id", string("待核实操作 id")).put("evidence_id", string("成功核实工具的 evidence_id")).put("resolution", string("实际核实结果")))

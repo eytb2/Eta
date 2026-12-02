@@ -563,6 +563,7 @@ fun AgentAppRoot(
                             state = toolsState,
                             onAction = { action ->
                                 when (action) {
+                                    is AgentToolsAction.OpenWorkConversation -> selectConversation(action.conversationId)
                                     is AgentToolsAction.ResumeWorkTask -> {
                                         requestExecutionNotifications()
                                         navigator.popToHome()
