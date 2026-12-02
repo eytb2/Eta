@@ -42,6 +42,21 @@ internal class WorkBudget(settings: JSONObject = JSONObject(), private val clock
         }
     }
     @Synchronized fun tool(name: String, args: String, result: String) {
+        // A bounded wait on a still-running job is useful waiting, even if its log is unchanged.
+        // Keep time/token/request budgets in force and retain repeat detection for fast polling.
+        val waiting = runCatching {
+            val input = JSONObject(args)
+            val output = JSONObject(result)
+            name == "terminal_job" && input.optString("action") == "wait" &&
+                input.optLong("wait_ms", 30_000) >= 1_000 && output.optBoolean("ok") &&
+                output.optBoolean("running") && output.optBoolean("wait_timed_out") &&
+                input.optString("job_id").isNotBlank() && input.optString("job_id") == output.optString("job_id")
+        }.getOrDefault(false)
+        if (waiting) {
+            lastCall = ""
+            repeated = 0
+            return
+        }
         fun stable(raw: String): String {
             fun strip(value: Any?): Any? = when (value) {
                 is JSONObject -> JSONObject().also { copy -> value.keys().forEach { key ->

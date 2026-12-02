@@ -549,11 +549,12 @@ fun AgentAppRoot(
                     }
                     entry<AppRoute.Terminal>(swipeDismiss = activeSwipeDismiss) {
                         LaunchedEffect(Unit) { requestExecutionNotifications() }
-                        RoutedShell(route = AppRoute.Terminal) {
+                        RoutedShell(route = AppRoute.Terminal, applyShellPadding = false) {
                             TerminalEntryScreen(
                                 terminalStore = appViewModel.terminalStore,
                                 consoleStore = appViewModel.consoleStore,
                                 onOpenEnvironment = { pushRoute(AppRoute.LinuxEnvironment) },
+                                onBack = ::popRoute,
                             )
                         }
                     }
@@ -562,6 +563,7 @@ fun AgentAppRoot(
                             state = toolsState,
                             onAction = { action ->
                                 when (action) {
+                                    is AgentToolsAction.OpenWorkConversation -> selectConversation(action.conversationId)
                                     is AgentToolsAction.ResumeWorkTask -> {
                                         requestExecutionNotifications()
                                         navigator.popToHome()

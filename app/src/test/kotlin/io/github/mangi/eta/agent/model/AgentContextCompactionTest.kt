@@ -268,6 +268,7 @@ class AgentContextCompactionTest {
     fun explicitOverflowTriggersCompactionAndReplaysToCompletion() {
         var normalRequests = 0
         var summaryRequests = 0
+        val requestSizes = mutableListOf<Int>()
         val result = AgentModelClient.complete(
             config, "继续", AgentModelClient.ToolExecutor { error("不应执行工具") },
             history = history(), provider = provider { request, emit ->
@@ -275,14 +276,19 @@ class AgentContextCompactionTest {
                     summaryRequests++
                     response("之前的任务已完成。")
                 } else if (normalRequests++ == 0) {
+                    requestSizes += request.messages.toString().length
                     emit(ProviderEvent.BlockDelta(AssistantBlockKind.THINKING, 0, "失败思考"))
                     throw AgentModelFailure("CONTEXT_OVERFLOW", false, "fixture")
-                } else response("完成")
+                } else {
+                    requestSizes += request.messages.toString().length
+                    response("完成")
+                }
             },
         )
         assertEquals("完成", result.content)
         assertEquals(2, normalRequests)
         assertEquals(1, summaryRequests)
+        assertTrue("Retry must use the compacted transcript", requestSizes[1] < requestSizes[0])
     }
 
     @Test

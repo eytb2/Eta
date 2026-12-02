@@ -1,5 +1,8 @@
 package io.github.mangi.eta.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,13 +32,23 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun WorkCenterDialog(onDismiss: () -> Unit, onResume: (String, String) -> Unit) {
+internal fun WorkCenterDialog(
+    onDismiss: () -> Unit,
+    onResume: (String, String) -> Unit,
+    onOpenConversation: (String) -> Unit,
+    onOpenPermissions: () -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { WorkStore.open(context) }
     val scope = rememberCoroutineScope()
     val colors = MiuixTheme.colorScheme
     var tasks by remember { mutableStateOf(emptyList<JSONObject>()) }
     var schedules by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var diagnostics by remember { mutableStateOf(emptyMap<String, WorkDiagnostics.Summary>()) }
+    var taskQuery by rememberSaveable { mutableStateOf("") }
+    var attentionOnly by rememberSaveable { mutableStateOf(false) }
+    var taskLimit by rememberSaveable { mutableIntStateOf(30) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
@@ -55,7 +68,8 @@ internal fun WorkCenterDialog(onDismiss: () -> Unit, onResume: (String, String) 
     suspend fun refresh() = withContext(Dispatchers.IO) {
         val loaded = WorkReview.reconcileStale(store)
         val plans = store.get("automations")?.optJSONArray("items")?.objects().orEmpty()
-        withContext(Dispatchers.Main) { tasks = loaded; schedules = plans }
+        val summaries = loaded.associate { it.optString("id") to WorkDiagnostics.summarize(it) }
+        withContext(Dispatchers.Main) { tasks = loaded; schedules = plans; diagnostics = summaries }
     }
     fun action(block: () -> Unit) {
         if (busy) return
@@ -66,6 +80,13 @@ internal fun WorkCenterDialog(onDismiss: () -> Unit, onResume: (String, String) 
             catch (failure: Exception) { notice = failure.message ?: "操作失败" }
             finally { busy = false }
         }
+    }
+    fun resumeTask(task: JSONObject, message: String) {
+        val mcp = task.optJSONObject("pending_mcp")
+        if (mcp?.optJSONObject("continuation") != null) action {
+            WorkReview.submitMcpInput(store, task.getString("id"), message)
+            scope.launch { onResume(task.getString("id"), "我已在任务中心提交远程输入，请严格按服务器续接合同及已提交值继续。"); onDismiss() }
+        } else { onResume(task.getString("id"), message); onDismiss() }
     }
     LaunchedEffect(Unit) { try { refresh() } catch (failure: Exception) { notice = failure.message.orEmpty() } }
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -79,36 +100,52 @@ internal fun WorkCenterDialog(onDismiss: () -> Unit, onResume: (String, String) 
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val task = tasks.firstOrNull { it.optString("id") == selected }
                 if (task == null) {
-                    Text("项目与执行边界", color = colors.onSurface)
-                    WorkField("项目绝对路径（例如 /workspace/my-project）", root, { if (root.isBlank() && it.isNotBlank()) restricted = true; root = it })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WorkButton(if (environment == "android") "✓ Android" else "Android", !busy) { environment = "android" }
-                        WorkButton(if (environment == "linux") "✓ Linux" else "Linux", !busy) { environment = "linux" }
+                    val attentionCount = tasks.count { item -> diagnostics[item.optString("id")]?.let { WorkDiagnostics.needsAttention(item, it) } == true }
+                    Text("最近任务 · ${attentionCount} 项需要处理", color = colors.onSurface)
+                    WorkField("查找任务名称或编号", taskQuery, { taskQuery = it; taskLimit = 30 })
+                    WorkButton(if (attentionOnly) "✓ 只看需要处理 · 点击查看全部" else "只看需要处理", !busy) { attentionOnly = !attentionOnly; taskLimit = 30 }
+                    val visible = tasks.filter { item ->
+                        val summary = diagnostics[item.optString("id")]
+                        (!attentionOnly || summary != null && WorkDiagnostics.needsAttention(item, summary)) &&
+                            (taskQuery.isBlank() || item.optString("goal").contains(taskQuery, ignoreCase = true) || item.optString("id").contains(taskQuery, ignoreCase = true))
                     }
-                    WorkButton(if (restricted) "✓ 限制在此项目；其他操作逐项批准" else "使用已授权的全局工具权限", !busy) { restricted = !restricted; if (!restricted) readOnly = false }
-                    if (restricted) Text("项目文件会检查路径；批准任意 Shell 命令可能访问项目外，这不是操作系统沙箱。", color = colors.onSurfaceVariantSummary)
-                    WorkButton(if (readOnly) "✓ 项目只读（不运行任意命令）" else "项目可读写", !busy) { readOnly = !readOnly; if (readOnly) restricted = true }
-                    WorkButton(if (history) "✓ 允许项目检索已逐一授权的会话历史" else "只检索当前会话任务", !busy) { history = !history }
-                    Text("预算在请求/工具边界检查；0 为不限。不估算未报告的用量。", color = colors.onSurfaceVariantSummary)
-                    WorkField("模型请求数（含子任务）", rounds, { rounds = it }, numeric = true)
-                    WorkField("已报告 Token 总量", tokens, { tokens = it }, numeric = true)
-                    WorkField("执行秒数", seconds, { seconds = it }, numeric = true)
-                    WorkField("连续相同调用/结果的停止阈值", repeats, { repeats = it }, numeric = true)
-                    WorkButton("保存项目与预算", !busy) { action {
-                        val path = root.trim()
-                        require(path.isBlank() || (ProjectInstructions.normalize(path) != "/" && path.length <= 4096)) { "请选择有效的项目绝对路径" }
-                        require(!restricted || path.isNotBlank()) { "受限模式需要先绑定项目" }
-                        fun number(text: String, max: Long): Long = (text.toLongOrNull() ?: error("预算需要非负整数")).also { require(it in 0..max) }
-                        store.configure(JSONObject(store.settings().toString()).put("project_root", if (path.isBlank()) "" else ProjectInstructions.normalize(path))
-                            .put("project_environment", environment).put("restricted", restricted).put("read_only", readOnly).put("project_history", history)
-                            .put("max_rounds", number(rounds, 100000)).put("max_tokens", number(tokens, Long.MAX_VALUE))
-                            .put("max_seconds", number(seconds, 604800)).put("repeat_limit", number(repeats, 100)))
-                    } }
-                    Text("最近任务（显示前 30 项，共 ${tasks.size} 项）", color = colors.onSurface)
-                    tasks.take(30).forEach { item ->
-                        WorkButton("${stateLabel(item.optString("state"))} · ${item.optString("goal").take(100)}", !busy) { selected = item.getString("id"); diff = null; reply = "" }
+                    visible.take(taskLimit).forEach { item ->
+                        val summary = diagnostics[item.optString("id")]
+                        val detail = summary?.takeIf { it.failures > 0 || it.unknown > 0 || it.approvals > 0 || it.runFailure != null }?.headline
+                        WorkButton("${stateLabel(item.optString("state"))} · ${item.optString("goal").take(100)}" + detail?.let { "\n$it" }.orEmpty(), !busy) {
+                            selected = item.getString("id"); diff = null; reply = ""
+                        }
                     }
-                    if (tasks.isEmpty()) Text("发起新任务后会自动保存步骤、证据与等待状态。", color = colors.onSurfaceVariantSummary)
+                    if (visible.size > taskLimit) WorkButton("再显示 30 项（共 ${visible.size} 项）", !busy) { taskLimit += 30 }
+                    if (visible.isEmpty()) Text(if (tasks.isEmpty()) "发起新任务后会自动保存步骤、证据与等待状态。" else "没有匹配的任务。", color = colors.onSurfaceVariantSummary)
+                    WorkButton(if (showSettings) "收起项目与预算设置" else "项目与预算设置", !busy) { showSettings = !showSettings }
+                    if (showSettings) {
+                        Text("项目与执行边界", color = colors.onSurface)
+                        WorkField("项目绝对路径（例如 /workspace/my-project）", root, { if (root.isBlank() && it.isNotBlank()) restricted = true; root = it })
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WorkButton(if (environment == "android") "✓ Android" else "Android", !busy) { environment = "android" }
+                            WorkButton(if (environment == "linux") "✓ Linux" else "Linux", !busy) { environment = "linux" }
+                        }
+                        WorkButton(if (restricted) "✓ 限制在此项目；其他操作逐项批准" else "使用已授权的全局工具权限", !busy) { restricted = !restricted; if (!restricted) readOnly = false }
+                        if (restricted) Text("项目文件会检查路径；批准任意 Shell 命令可能访问项目外，这不是操作系统沙箱。", color = colors.onSurfaceVariantSummary)
+                        WorkButton(if (readOnly) "✓ 项目只读（不运行任意命令）" else "项目可读写", !busy) { readOnly = !readOnly; if (readOnly) restricted = true }
+                        WorkButton(if (history) "✓ 允许项目检索已逐一授权的会话历史" else "只检索当前会话任务", !busy) { history = !history }
+                        Text("预算在请求/工具边界检查；0 为不限。不估算未报告的用量。", color = colors.onSurfaceVariantSummary)
+                        WorkField("模型请求数（含子任务）", rounds, { rounds = it }, numeric = true)
+                        WorkField("已报告 Token 总量", tokens, { tokens = it }, numeric = true)
+                        WorkField("执行秒数", seconds, { seconds = it }, numeric = true)
+                        WorkField("连续相同调用/结果的停止阈值", repeats, { repeats = it }, numeric = true)
+                        WorkButton("保存项目与预算", !busy) { action {
+                            val path = root.trim()
+                            require(path.isBlank() || (ProjectInstructions.normalize(path) != "/" && path.length <= 4096)) { "请选择有效的项目绝对路径" }
+                            require(!restricted || path.isNotBlank()) { "受限模式需要先绑定项目" }
+                            fun number(text: String, max: Long): Long = (text.toLongOrNull() ?: error("预算需要非负整数")).also { require(it in 0..max) }
+                            store.configure(JSONObject(store.settings().toString()).put("project_root", if (path.isBlank()) "" else ProjectInstructions.normalize(path))
+                                .put("project_environment", environment).put("restricted", restricted).put("read_only", readOnly).put("project_history", history)
+                                .put("max_rounds", number(rounds, 100000)).put("max_tokens", number(tokens, Long.MAX_VALUE))
+                                .put("max_seconds", number(seconds, 604800)).put("repeat_limit", number(repeats, 100)))
+                        } }
+                    }
                     if (schedules.isNotEmpty()) Text("定时与事件任务", color = colors.onSurface)
                     schedules.forEach { plan ->
                         Text("${plan.optString("goal")}\n${plan.optString("state")} · ${if (plan.optString("event_package").isNotBlank()) plan.optString("event_package") + " 通知：" + plan.optString("event_keyword") else java.util.Date(plan.optLong("due_at")).toString()}\n${plan.optString("last_result")}", color = colors.onSurface)
@@ -123,6 +160,34 @@ internal fun WorkCenterDialog(onDismiss: () -> Unit, onResume: (String, String) 
                     SelectionContainer { Text(task.optString("goal"), color = colors.onSurface) }
                     Text("${stateLabel(task.optString("state"))}\n${task.optString("project_root")}\n${task.optString("workspace_root")}\n${task.optString("last_error")}", color = colors.onSurfaceVariantSummary)
                     val active = task.optString("state") in setOf("running", "reviewing")
+                    val diagnosis = diagnostics[task.optString("id")]
+                    if (diagnosis != null) {
+                        Text("任务诊断 · 已记录 ${diagnosis.failures} 次工具失败", color = colors.onSurface)
+                        Text(diagnosis.headline, color = colors.primary)
+                        diagnosis.runFailure?.let { Text(it.advice, color = colors.onSurfaceVariantSummary) }
+                        diagnosis.counts.forEach { (kind, count) -> Text("${kind.title} · $count", color = colors.onSurfaceVariantSummary) }
+                        diagnosis.recent.distinctBy { it.kind to it.tool }.take(5).forEach { failure ->
+                            Text("${failure.tool} · ${failure.kind.title}" + (if (failure.environment.isBlank()) "" else " · ${failure.environment}") +
+                                failure.exitCode?.let { " · 退出码 $it" }.orEmpty(), color = colors.onSurface)
+                            Text(failure.kind.advice, color = colors.onSurfaceVariantSummary)
+                        }
+                        Text("统计已保存的失败证据；旧任务可能缺少部分明细。", color = colors.onSurfaceVariantSummary)
+                        if (task.optString("conversation").isNotBlank()) WorkButton("查看原会话", !busy) {
+                            onOpenConversation(task.getString("conversation")); onDismiss()
+                        }
+                        if (WorkDiagnostics.Kind.PERMISSION in diagnosis.counts) WorkButton("检查权限设置", !busy) {
+                            onOpenPermissions(); onDismiss()
+                        }
+                        WorkButton("复制脱敏诊断摘要", !busy) {
+                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Eta 任务诊断", WorkDiagnostics.report(task)))
+                            notice = "已复制诊断摘要"
+                        }
+                        if (task.optJSONObject("pending_mcp") == null && !active && task.optString("state") !in setOf("completed", "corrupt")) {
+                            WorkButton(if (diagnosis.unknown > 0) "继续原任务 · 先取证" else "继续原任务", !busy) {
+                                resumeTask(task, if (diagnosis.unknown > 0) "先读取当前任务与未知操作的实际结果，仅进行结构化查询，不重放结果未知的副作用操作。" else reply)
+                            }
+                        }
+                    }
                     if (task.optString("project_root").isNotBlank()) {
                         val grantKey = WorkStore.sha256("${task.optString("project_environment")}:${task.optString("project_root")}")
                         val granted = store.settings().optJSONObject("history_grants")?.optJSONArray(grantKey)?.let { a -> (0 until a.length()).any { a.optString(it) == task.optString("conversation") } } == true
@@ -191,11 +256,8 @@ internal fun WorkCenterDialog(onDismiss: () -> Unit, onResume: (String, String) 
                     }
                     diff?.let { SelectionContainer { Text(it, color = colors.onSurface, fontFamily = FontFamily.Monospace) } }
                     WorkField("补充说明/问题回答（可留空继续）", reply, { reply = it })
-                    WorkButton("继续任务", !busy && !active && task.optString("state") !in setOf("completed", "corrupt")) {
-                        if (mcp != null && contract != null) action {
-                            WorkReview.submitMcpInput(store, task.getString("id"), reply)
-                            scope.launch { onResume(task.getString("id"), "我已在任务中心提交远程输入，请严格按服务器续接合同及已提交值继续。"); onDismiss() }
-                        } else { onResume(task.getString("id"), reply); onDismiss() }
+                    WorkButton("继续原任务", !busy && !active && task.optString("state") !in setOf("completed", "corrupt")) {
+                        resumeTask(task, reply)
                     }
                     WorkButton("人工验收完成", !busy && !active) { action { WorkReview.acceptTask(store, task.getString("id")) } }
                     WorkButton(if (confirmDelete == task.getString("id")) "再次点击确认删除记录和快照（项目文件保留）" else "删除任务记录和快照", !busy && !active) {

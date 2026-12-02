@@ -164,7 +164,7 @@ internal class AgentLoop(
             }
             publishTranscript()
             if (purpose.allowsTools) context.compact()
-            val requestMessages = AssistantScreenContextProjection.project(
+            var requestMessages = AssistantScreenContextProjection.project(
                 roleplayContext?.projectMessages(messages) ?: messages,
             )
             var roundInputTokens: Int? = null
@@ -282,6 +282,9 @@ internal class AgentLoop(
                                 )
                             )
                             context.compact(force = true, allowEmergencyPrune = true)
+                            requestMessages = AssistantScreenContextProjection.project(
+                                roleplayContext?.projectMessages(messages) ?: messages,
+                            )
                         }
                     }
                     @Suppress("UNREACHABLE_CODE")
