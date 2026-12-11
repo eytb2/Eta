@@ -42,6 +42,8 @@ internal fun AgentHomeScreen(
     onFindRefresh: (String) -> Unit = {},
     onClearPendingScrollTarget: () -> Unit = {},
     topInset: Dp = 0.dp,
+    emptyContent: (@Composable (Modifier) -> Unit)? = null,
+    inputPlaceholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
@@ -120,6 +122,8 @@ internal fun AgentHomeScreen(
                     onFindPrevious = { onAction(AgentHomeAction.FindPreviousMatch) },
                     onFindClose = { onAction(AgentHomeAction.CloseFindInConversation) },
                     onClearPendingScrollTarget = onClearPendingScrollTarget,
+                    emptyContent = emptyContent,
+                    inputPlaceholderOverride = inputPlaceholderOverride,
                     modifier = modifier,
                 )
             }

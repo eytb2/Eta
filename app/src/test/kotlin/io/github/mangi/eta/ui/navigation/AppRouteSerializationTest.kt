@@ -63,6 +63,7 @@ class AppRouteSerializationTest {
             AppRoute.McpServers,
             AppRoute.McpServerDetail("mcp-server"),
             AppRoute.ModelProviderDetail("provider"),
+            AppRoute.ModelProviderNew(NewProviderType.Custom),
             AppRoute.ModelProviderNew(NewProviderType.OpenAiCompatible),
             AppRoute.ModelProviderNew(NewProviderType.Anthropic),
             AppRoute.ModelProviderNew(NewProviderType.Gemini),

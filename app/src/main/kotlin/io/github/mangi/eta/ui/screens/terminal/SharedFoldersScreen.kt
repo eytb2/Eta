@@ -24,10 +24,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.runtime.Composable
@@ -79,6 +75,12 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -357,7 +359,7 @@ internal fun SharedFoldersScreen(
                             }
                             IconButton(enabled = !rootBusy, onClick = { removeTarget = mount }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                     contentDescription = stringResource(R.string.action_delete),
                                     modifier = Modifier.size(20.dp),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -398,7 +400,7 @@ internal fun SharedFoldersScreen(
                     titleColor = BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.primary),
                     startAction = {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.padding(end = 8.dp),
@@ -422,7 +424,7 @@ internal fun SharedFoldersScreen(
                         endActions = {
                             IconButton(onClick = { notice = null }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                     contentDescription = stringResource(R.string.action_close),
                                     modifier = Modifier.size(18.dp),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -684,7 +686,7 @@ private fun PickerRow(label: String, onClick: () -> Unit) {
             .padding(vertical = 10.dp, horizontal = 6.dp),
     ) {
         Icon(
-            imageVector = Icons.Rounded.Folder,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Folder),
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = MiuixTheme.colorScheme.primary,

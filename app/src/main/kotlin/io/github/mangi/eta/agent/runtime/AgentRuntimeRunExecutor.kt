@@ -18,12 +18,15 @@ import io.github.mangi.eta.agent.memory.AgentMemoryContext
 import io.github.mangi.eta.agent.memory.AgentMemoryContextBuilder
 import io.github.mangi.eta.agent.memory.ConversationMemoryPins
 import io.github.mangi.eta.agent.roleplay.CharacterMemoryTools
+import io.github.mangi.eta.agent.project.ProjectRunContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
+import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskRunContext
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskToolExecutor
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
 import io.github.mangi.eta.agent.subagent.SubagentExecutor
+import io.github.mangi.eta.agent.subagent.SubagentSessionStore
 import io.github.mangi.eta.agent.mcp.McpRunSnapshot
 import io.github.mangi.eta.agent.mcp.McpToolExecutor
 import io.github.mangi.eta.agent.mcp.RoutingToolExecutor
@@ -45,6 +48,7 @@ import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.data.repository.AgentMemoryRepository
 import io.github.mangi.eta.data.repository.ImageGenSettingsRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -154,7 +158,8 @@ internal class AgentRuntimeRunExecutor(
                 ?.takeIf { it.isNotBlank() }
             memoryConversationId = conversationId
             if (request.operation == AgentRuntimeWire.OP_CHAT) {
-                io.github.mangi.eta.agent.subagent.SubagentSessionStore.initialize(java.io.File(appContext.noBackupFilesDir, "subagent-contexts"))
+                // Room v36 已是唯一写入权威；旧文件只做一次性只读导入，不双写、不删源文件。
+                io.github.mangi.eta.agent.subagent.LegacySubagentImporter.importOnce(appContext)
                 work = io.github.mangi.eta.agent.work.WorkSession(
                     io.github.mangi.eta.agent.work.WorkStore.open(appContext),
                     conversationId ?: request.effectiveModelSessionId, request.runId, request.prompt,
@@ -176,6 +181,11 @@ internal class AgentRuntimeRunExecutor(
             val roleplayContext = conversationId?.let { id ->
                 runBlocking { RoleplayRunContext.resolve(appContext, id, contextWindow, memoryEnabled) }
             }
+            val baseTerminalContext = TerminalExecutionContext.capture(appContext)
+            val projectContext = conversationId?.let { id ->
+                runBlocking { ProjectRunContext.resolve(appContext, id, baseTerminalContext) }
+            }
+            val effectiveTerminalContext = projectContext?.applyTo(baseTerminalContext) ?: baseTerminalContext
             if (request.operation == AgentRuntimeWire.OP_REWRITE_REPLY) {
                 require(roleplayContext != null) {
                     AppStrings.get(R.string.runtime_err_rewrite_roleplay_only, "只有角色会话可以改写角色回复")
@@ -241,14 +251,20 @@ internal class AgentRuntimeRunExecutor(
                     entrySurfaceGuard, checkpointRecorder,
                 )
             }
-            val executor = AgentLocalTools(
+            fun createLocalTools(
+                targetBrowserRunId: String,
+                targetBrowserSession: io.github.mangi.eta.agent.browser.AgentBrowserSession? = null,
+                targetBrowserSessionProvider: (() -> io.github.mangi.eta.agent.browser.AgentBrowserSession)? = null,
+                targetGuiControl: GuiControlCoordinator.RunControl?,
+            ): AgentLocalTools = AgentLocalTools(
                 context = appContext,
                 logger = AndroidAgentLogger,
-                browserRunId = request.runId,
+                browserRunId = targetBrowserRunId,
                 projectFileRoot = { env -> work?.fileRoot(env) },
                 protectedFileRoots = { env -> work?.protectedRoots(env).orEmpty() },
-                browserSession = BrowserSessionRegistry.get(browserKey),
-                guiControl = guiRun,
+                browserSession = targetBrowserSession,
+                browserSessionProvider = targetBrowserSessionProvider,
+                guiControl = targetGuiControl,
                 imageBudgetProvider = {
                     io.github.mangi.eta.agent.media.ModelImageBudget.forProviderType(request.config.providerType)
                 },
@@ -313,6 +329,13 @@ internal class AgentRuntimeRunExecutor(
                 runAvailableSkillIds = skillContext.installedSkills.mapTo(mutableSetOf()) { it.id },
                 pendingSkillConflict = pendingSkillConflict,
                 virtualDisplayEnabled = { currentPermissions().virtualDisplay },
+                terminalExecutionContextOverride = effectiveTerminalContext,
+            )
+
+            val executor = createLocalTools(
+                targetBrowserRunId = request.runId,
+                targetBrowserSession = BrowserSessionRegistry.get(browserKey),
+                targetGuiControl = guiRun,
             )
             val routingExecutor = RoutingToolExecutor(
                 local = executor,
@@ -346,34 +369,6 @@ internal class AgentRuntimeRunExecutor(
             }
             work?.attach(routingExecutor)
             val workContext = work?.initializeContext().orEmpty()
-            val subagentExecutor = SubagentExecutor(
-                conversationKey = browserKey,
-                parentController = runController,
-                configProvider = {
-                    val rawSubagentConfig = runBlocking {
-                        RuntimeConfigRepository.subagentRuntimeConfig(request.config)
-                    }
-                    AgentRuntimePolicy.constrain(rawSubagentConfig, currentPermissions())
-                },
-                capabilitiesProvider = { AgentToolCapabilities.capture(appContext) },
-                baseToolExecutor = work?.wrap(routingExecutor) ?: routingExecutor,
-                workContext = workContext,
-                workBudget = work?.budget,
-                executorForChild = { id -> work?.wrap(routingExecutor, actor = id) ?: routingExecutor },
-                skillContext = skillContext,
-                memoryContext = memoryContext,
-                mcpTools = mcpTools,
-                executionContext = executor.terminalExecutionContext,
-                onProgress = { progressEvent ->
-                    acceptEvent(
-                        session,
-                        progressEvent,
-                        archivedEvents,
-                        entrySurfaceGuard,
-                        checkpointRecorder,
-                    )
-                },
-            )
             val scheduledToolExecutor = ScheduledTaskToolExecutor(
                 context = appContext,
                 activeRunContext = scheduledRunContext,
@@ -421,6 +416,105 @@ internal class AgentRuntimeRunExecutor(
                 } else {
                     null
                 }
+            val extraSystemContext = listOfNotNull(
+                projectContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
+                scheduledRunContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
+            ).joinToString("\n\n")
+
+            val forkHistoryProviderRef = AtomicReference<() -> List<AgentModelClient.ConversationMessage>> {
+                request.history
+            }
+
+            val subagentExecutor = SubagentExecutor(
+                appContext = appContext,
+                parentRunId = request.runId,
+                sessionScopeKey = browserKey,
+                conversationId = conversationId,
+                parentController = runController,
+                settingsProvider = {
+                    runBlocking { RuntimeConfigRepository.subagentSettings() }
+                },
+                configProvider = { forked ->
+                    val rawSubagentConfig = runBlocking {
+                        RuntimeConfigRepository.subagentRuntimeConfig(
+                            primaryConfig = request.config,
+                            forked = forked,
+                        )
+                    }
+                    AgentRuntimePolicy.constrain(rawSubagentConfig, currentPermissions())
+                },
+                capabilitiesProvider = { AgentToolCapabilities.capture(appContext) },
+                scopedToolsFactory = { subagentId, childController, resourceScope ->
+                    val childGuiRun = if (scheduledRunContext != null && !scheduledRunContext.capabilities.guiTools) {
+                        null
+                    } else {
+                        guiControl.openRun("${request.runId}:$subagentId", childController).also {
+                            resourceScope.attachCloseable(it)
+                        }
+                    }
+                    val childLocalTools = createLocalTools(
+                        targetBrowserRunId = resourceScope.browserRunId,
+                        targetBrowserSessionProvider = resourceScope::acquireIsolatedBrowserSession,
+                        targetGuiControl = childGuiRun,
+                    )
+                    val childRouting = RoutingToolExecutor(
+                        local = childLocalTools,
+                        mcp = McpToolExecutor(mcpSnapshot),
+                    )
+                    resourceScope.attachCloseable(childRouting)
+                    // 资源作用域之后、真实工具之前，恰好一次 Work 项目/授权/预算拦截。
+                    val scopedChildExecutor = work?.wrap(childRouting, actor = subagentId) ?: childRouting
+                    AgentModelClient.ToolExecutor { subCall ->
+                        if (scheduledRunContext != null &&
+                            !scheduledRunContext.capabilities.guiTools &&
+                            AgentToolRequirements.requiresGuiControl(subCall.name)
+                        ) {
+                            AgentModelClient.ToolResult(
+                                JSONObject()
+                                    .put("ok", false)
+                                    .put("code", "GUI_DISABLED_IN_SCHEDULED_TASK")
+                                    .put("message", "当前定时任务未开启应用界面（GUI）操作权限，本次未执行")
+                                    .toString(),
+                            )
+                        } else if (subCall.name == AgentConversationToolCatalog.READ_HISTORY && historyTool != null) {
+                            historyTool.execute(subCall)
+                        } else if (subCall.name in CharacterMemoryTools.NAMES && characterMemoryTools != null) {
+                            if (!Prefs.isToolEnabled(subCall.name)) {
+                                AgentModelClient.ToolResult(
+                                    JSONObject()
+                                        .put("ok", false)
+                                        .put("code", "TOOL_DISABLED")
+                                        .put("message", "工具 ${subCall.name} 已在工具列表中关闭，本次未执行")
+                                        .toString(),
+                                )
+                            } else {
+                                characterMemoryTools.execute(subCall)
+                            }
+                        } else {
+                            scopedChildExecutor.execute(subCall)
+                        }
+                    }
+                },
+                workContext = workContext,
+                workBudget = work?.budget,
+                skillContext = skillContext,
+                memoryContext = memoryContext,
+                roleplayContext = roleplayContext,
+                extraSystemContext = extraSystemContext,
+                additionalToolsProvider = { JSONArray(runTools.toString()) },
+                parentToolFilter = scheduledToolFilter,
+                forkHistoryProvider = { forkHistoryProviderRef.get().invoke() },
+                executionContext = executor.terminalExecutionContext,
+                onProgress = { progressEvent ->
+                    acceptEvent(
+                        session,
+                        progressEvent,
+                        archivedEvents,
+                        entrySurfaceGuard,
+                        checkpointRecorder,
+                    )
+                },
+            )
             val runToolExecutor = AgentModelClient.ToolExecutor { call ->
                 if (call.name in ImageGenToolCatalog.names) {
                     if (!Prefs.isToolEnabled(call.name)) {
@@ -458,8 +552,6 @@ internal class AgentRuntimeRunExecutor(
                                 .put("message", "Subagent 权限已关闭")
                                 .toString(),
                         )
-                    } else if (call.name == AgentSubagentToolCatalog.PROFILE_TOOL_NAME) {
-                        subagentExecutor.executeProfileManagement(call)
                     } else {
                         subagentExecutor.execute(call.round, call)
                     }
@@ -519,8 +611,14 @@ internal class AgentRuntimeRunExecutor(
                 },
                 prompt = request.prompt,
                 assistantScreenContext = request.assistantScreenContext,
-                extraSystemContext = scheduledRunContext?.buildSystemGuidance().orEmpty(),
+                extraSystemContext = extraSystemContext,
                 toolFilter = scheduledToolFilter,
+                subagentsDigestProvider = {
+                    SubagentSessionStore.formatCompactionDigest(appContext, browserKey)
+                },
+                onForkHistoryProviderReady = { provider ->
+                    forkHistoryProviderRef.set(provider)
+                },
                 toolExecutor = work?.wrap(runToolExecutor) ?: runToolExecutor,
                 workContext = workContext,
                 beforeRound = { work?.check() },

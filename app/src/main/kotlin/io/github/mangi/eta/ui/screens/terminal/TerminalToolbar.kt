@@ -1,13 +1,6 @@
 package io.github.mangi.eta.ui.screens.terminal
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Column
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -23,18 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -50,7 +37,14 @@ import io.github.mangi.eta.ui.components.StatusSuccess
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
+import top.yukonga.miuix.kmp.icon.symbol.Layers
+import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 终端两种视图互相切换的目标；工具栏只显示目标模式的图标，避免文字按钮挤占空间。 */
@@ -73,7 +67,6 @@ internal fun TerminalToolbar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    var showActions by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -93,45 +86,30 @@ internal fun TerminalToolbar(
         )
         Box {
             ToolbarIcon(
-                icon = Icons.Rounded.MoreVert,
-                contentDescription = stringResource(R.string.terminal_manage_title),
+                icon = MiuixIcons.Symbol.Layers,
+                contentDescription = stringResource(R.string.terminal_sessions),
                 badge = sessionCount.takeIf { it > 1 }?.toString(),
-                dot = daemonRunning,
-                onClick = { showActions = true },
+                onClick = onOpenSessions,
             )
-            if (showActions) {
-                Popup(
-                    alignment = Alignment.TopEnd,
-                    onDismissRequest = { showActions = false },
-                    properties = PopupProperties(focusable = true),
-                ) {
-                    Column(Modifier.widthIn(min = 180.dp, max = 280.dp)
-                        .squircleBackground(MiuixTheme.colorScheme.surfaceContainer, 12.dp).padding(6.dp)) {
-                        TerminalMenuAction(stringResource(R.string.terminal_sessions), Icons.Rounded.Layers) {
-                            showActions = false; onOpenSessions()
-                        }
-                        TerminalMenuAction(stringResource(R.string.terminal_daemon_tasks), Icons.Rounded.Insights) {
-                            showActions = false; onOpenTasks()
-                        }
-                        if (modeTarget != null) TerminalMenuAction(
-                            stringResource(if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode),
-                            if (modeTarget == TerminalModeTarget.CONSOLE) Icons.Rounded.Terminal else Icons.Rounded.ViewAgenda,
-                        ) { showActions = false; onSwitchMode() }
-                    }
-                }
+            ToolbarIcon(
+                icon = MiuixIcons.Symbol.DigitalStatistics,
+                contentDescription = stringResource(R.string.terminal_daemon_tasks),
+                dot = daemonRunning,
+                onClick = onOpenTasks,
+            )
+            if (modeTarget != null) {
+                ToolbarIcon(
+                    icon = if (modeTarget == TerminalModeTarget.CONSOLE) MiuixIcons.Symbol.Computer else MiuixIcons.Symbol.ListView,
+                    contentDescription = stringResource(
+                        if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode,
+                    ),
+                    onClick = onSwitchMode,
+                )
             }
         }
     }
 }
 
-@Composable
-private fun TerminalMenuAction(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface)
-        Text(label, color = MiuixTheme.colorScheme.onSurface)
-    }
-}
 
 @Composable
 private fun EnvironmentSegments(
@@ -189,7 +167,7 @@ private fun EnvironmentSegments(
 
 @Composable
 private fun ToolbarIcon(
-    icon: ImageVector,
+    icon: VariableSymbol,
     contentDescription: String,
     onClick: () -> Unit,
     badge: String? = null,
@@ -198,7 +176,7 @@ private fun ToolbarIcon(
     IconButton(onClick = onClick, minWidth = 40.dp, minHeight = 40.dp) {
         Box {
             Icon(
-                imageVector = icon,
+                painter = rememberSymbolPainter(icon),
                 contentDescription = contentDescription,
                 modifier = Modifier.size(20.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -244,14 +222,14 @@ internal fun StatusDot(color: Color, modifier: Modifier = Modifier) {
 /** 列表行尾的紧凑图标操作。 */
 @Composable
 internal fun RowIconAction(
-    icon: ImageVector,
+    icon: VariableSymbol,
     contentDescription: String,
     onClick: () -> Unit,
     tint: Color = MiuixTheme.colorScheme.onSurfaceVariantActions,
 ) {
     IconButton(onClick = onClick, minWidth = 36.dp, minHeight = 36.dp) {
         Icon(
-            imageVector = icon,
+            painter = rememberSymbolPainter(icon),
             contentDescription = contentDescription,
             modifier = Modifier.size(19.dp),
             tint = tint,

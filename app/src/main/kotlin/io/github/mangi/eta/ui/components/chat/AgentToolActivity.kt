@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Language
 import io.github.mangi.eta.ui.components.AgentPlanCard
 import io.github.mangi.eta.ui.components.AskQuestionCard
 import androidx.compose.runtime.Composable
@@ -69,8 +68,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.EtaMonospace
 import io.github.mangi.eta.ui.components.LocalAgentBrowserSession
@@ -322,13 +326,27 @@ internal fun ToolGroupRow(
     onOpenBrowser: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable(group.key) { mutableStateOf(false) }
+    val isSubagentGroup = group.toolName == AgentSubagentToolCatalog.TOOL_NAME
+    var manualExpanded by rememberSaveable(group.key) { mutableStateOf<Boolean?>(null) }
     val onExpandItem = LocalOnChatItemExpand.current
     val running = group.running
+    val expanded = manualExpanded ?: (isSubagentGroup && running)
     val latest = group.calls.last()
-    val title = toolDisplayName(group.toolName) + " · " +
-        pluralStringResource(R.plurals.tool_group_calls, group.calls.size, group.calls.size)
+    val title = if (isSubagentGroup) {
+        if (running) {
+            stringResource(R.string.subagent_group_running, group.calls.size)
+        } else {
+            stringResource(R.string.subagent_group_completed, group.calls.size)
+        }
+    } else {
+        toolDisplayName(group.toolName) + " · " +
+            pluralStringResource(R.plurals.tool_group_calls, group.calls.size, group.calls.size)
+    }
     val subtitle = when {
+        isSubagentGroup && running -> stringResource(
+            R.string.subagent_group_active_count,
+            group.calls.count { it.status == ToolActivityStatusUi.Running },
+        )
         running -> latest.argumentsSummary.takeIf(String::isNotBlank)
         group.failedCount > 0 -> pluralStringResource(
             R.plurals.work_summary_failed,
@@ -347,7 +365,7 @@ internal fun ToolGroupRow(
                 .clickable {
                     val nextExpanded = !expanded
                     if (nextExpanded) onExpandItem()
-                    expanded = nextExpanded
+                    manualExpanded = nextExpanded
                 }
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -777,7 +795,7 @@ private fun BrowserPagePreview(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Language,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.GlobalVpn),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = MiuixTheme.colorScheme.outline,
@@ -860,8 +878,7 @@ private fun ToolCommandBlock(
                 minHeight = 32.dp,
             ) {
                 Icon(
-                    imageVector = if (copied) Icons.Rounded.Check
-                        else Icons.Rounded.ContentCopy,
+                    painter = rememberSymbolPainter(if (copied) MiuixIcons.Symbol.Ok else MiuixIcons.Symbol.Copy),
                     contentDescription = stringResource(
                         if (copied) R.string.copy_copied else R.string.copy_command,
                     ),

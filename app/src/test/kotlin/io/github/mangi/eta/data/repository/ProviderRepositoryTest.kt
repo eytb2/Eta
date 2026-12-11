@@ -176,13 +176,13 @@ class ProviderRepositoryTest {
     }
 
     @Test
-    fun onlyUserConfiguredWindowReachesRuntimeAndChat() = runBlocking {
+    fun configuredWindowOverridesCatalogWindowForRuntimeAndChat() = runBlocking {
         ProviderRepository.ensureBuiltInsMerged()
         val id = BuiltinProviders.DEEPSEEK_ID
         val model = Model(id = "manual-flash", modelId = "deepseek-flash", displayName = "我的模型")
         val cases = listOf(
             model to null,
-            model.copy(contextWindow = 128_000) to null,
+            model.copy(contextWindow = 128_000) to 128_000,
             model.copy(contextWindow = 128_000, contextWindowOverride = 64_000) to 64_000,
         )
         for ((stored, expected) in cases) {
@@ -469,6 +469,29 @@ class ProviderRepositoryTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun reorderProvidersPersistsOrderWithoutDeletingModels() = runBlocking {
+        ProviderRepository.ensureBuiltInsMerged()
+        val initial = ProviderRepository.allProviders()
+        val targetOrder = listOf(
+            BuiltinProviders.HUNYUAN_ID,
+            BuiltinProviders.ZHIPU_ID,
+            BuiltinProviders.VOLCENGINE_ID,
+        ) + initial.map(ProviderSetting::id).filterNot {
+            it in setOf(BuiltinProviders.HUNYUAN_ID, BuiltinProviders.ZHIPU_ID, BuiltinProviders.VOLCENGINE_ID)
+        }
+        val expectedModelCounts = initial.associate { it.id to it.models.size }
+
+        ProviderRepository.reorderProviders(targetOrder)
+
+        val reordered = ProviderRepository.allProviders()
+        assertEquals(targetOrder, reordered.map(ProviderSetting::id))
+        assertEquals(expectedModelCounts, reordered.associate { it.id to it.models.size })
+        assertTrue(expectedModelCounts.getValue(BuiltinProviders.VOLCENGINE_ID) > 0)
+        assertTrue(expectedModelCounts.getValue(BuiltinProviders.ZHIPU_ID) > 0)
+        assertTrue(expectedModelCounts.getValue(BuiltinProviders.HUNYUAN_ID) > 0)
     }
 }
 

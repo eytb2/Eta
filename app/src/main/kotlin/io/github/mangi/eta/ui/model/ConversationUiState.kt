@@ -11,6 +11,17 @@ data class ConversationPaneUiState(
     val archivedConversations: List<ConversationSummaryUi> = emptyList(),
     /** 搜索进行中：用于区分"还没搜完"与"确实没有匹配"，避免空态提前闪现。 */
     val isSearching: Boolean = false,
+    val projects: List<ProjectSummaryUi> = emptyList(),
+    val activeProjectId: String? = null,
+)
+
+@Immutable
+data class ProjectSummaryUi(
+    val id: String,
+    val name: String,
+    val workingDirLabel: String? = null,
+    val hasInstructions: Boolean = false,
+    val conversationCount: Int = 0,
 )
 
 @Immutable
@@ -33,6 +44,8 @@ data class ConversationSummaryUi(
      * 侧栏据此直接展示关键字前后文，点击首条可定位到对应消息。
      */
     val searchSnippets: List<SearchMatchSnippet> = emptyList(),
+    val projectId: String? = null,
+    val projectName: String? = null,
 )
 
 @Immutable

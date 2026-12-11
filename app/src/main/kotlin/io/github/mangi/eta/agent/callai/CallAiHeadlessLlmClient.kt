@@ -1,6 +1,6 @@
 package io.github.mangi.eta.agent.callai
 
-import io.github.mangi.eta.agent.model.AgentConversationCodec
+import io.github.mangi.eta.agent.model.AgentMessage
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
 import io.github.mangi.eta.agent.model.provider.AssistantStopReason
@@ -78,9 +78,10 @@ internal object CallAiHeadlessLlmClient {
         val systemPrompt =
             "You are a live phone-call subtitle translator. Translate the user's utterance naturally and concisely into $targetLang. " +
                 "Preserve numbers, names, addresses, and intent accurately. Output ONLY the translated text without quotes, notes, or formatting."
-        val messages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", systemPrompt))
-            .put(AgentConversationCodec.userTextMessage(text.trim()))
+        val messages = listOf(
+            AgentMessage.system(systemPrompt),
+            AgentMessage.userText(text.trim()),
+        )
         val raw = runHeadlessCompletion(config, messages, TRANSLATE_TIMEOUT_MS) ?: return null
         val cleaned = cleanModelOutput(raw)
         return cleaned.takeIf { it.isNotBlank() && !it.equals(text.trim(), ignoreCase = true) }
@@ -181,11 +182,15 @@ internal object CallAiHeadlessLlmClient {
             isGreeting = isGreeting,
             persona = settings.llmPersonaPrompt,
         )
-        val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
+        val messages = mutableListOf<AgentMessage>(AgentMessage.system(systemPrompt))
         synchronized(session) {
             session.updatedAtMs = System.currentTimeMillis()
             for ((role, content) in session.turns) {
-                messages.put(JSONObject().put("role", role).put("content", content))
+                messages += if (role == "assistant") {
+                    AgentMessage.assistant(content)
+                } else {
+                    AgentMessage.userText(content)
+                }
             }
         }
 
@@ -208,7 +213,7 @@ internal object CallAiHeadlessLlmClient {
             isHangup -> "通话结束阶段，系统状态：$callerText"
             else -> callerText
         }
-        messages.put(AgentConversationCodec.userTextMessage(userInstruction))
+        messages += AgentMessage.userText(userInstruction)
 
         val raw = runHeadlessCompletion(config, messages, NLP_TIMEOUT_MS)
             ?: throw IllegalStateException("Empty LLM response")
@@ -268,7 +273,7 @@ internal object CallAiHeadlessLlmClient {
 
     private suspend fun runHeadlessCompletion(
         config: AgentModelClient.ModelConfig,
-        messages: JSONArray,
+        messages: List<AgentMessage>,
         timeoutMs: Long,
     ): String? = withTimeout(timeoutMs) {
         coroutineScope {
@@ -278,7 +283,7 @@ internal object CallAiHeadlessLlmClient {
                     ProviderRequest(
                         config = config,
                         messages = messages,
-                        tools = JSONArray(),
+                        tools = emptyList(),
                         purpose = ProviderRequestPurpose.REPLY_REWRITE,
                     ),
                     controller,
@@ -294,7 +299,7 @@ internal object CallAiHeadlessLlmClient {
                 ) {
                     return@async null
                 }
-                response.assistantMessage.optString("content")
+                response.assistantMessage.textContent
             }
             try {
                 work.await()

@@ -33,11 +33,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -81,12 +76,15 @@ import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import io.github.mangi.eta.ui.components.rememberSymbolVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Edit
-import top.yukonga.miuix.kmp.icon.glass.File
-import top.yukonga.miuix.kmp.icon.glass.FolderOutline
-import top.yukonga.miuix.kmp.icon.glass.ImageOutline
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -267,7 +265,7 @@ internal fun AgentAttachmentPickerButton(
                 },
         ) {
             Icon(
-                imageVector = MiuixIcons.Glass.Add,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                 contentDescription = stringResource(R.string.ui_add_attachment_dba9e8),
                 modifier = Modifier
                     .size(23.dp)
@@ -276,14 +274,12 @@ internal fun AgentAttachmentPickerButton(
             )
         }
         val overlayBackdrop = currentGlassOverlayBackdrop() ?: glassBackdrop
-        val optionIcons = remember {
-            listOf(
-                MiuixIcons.Glass.ImageOutline,
-                MiuixIcons.Glass.File,
-                MiuixIcons.Glass.FolderOutline,
-                MiuixIcons.Glass.Edit,
-            )
-        }
+        val optionIcons = listOf(
+            rememberSymbolVector(MiuixIcons.Symbol.Image),
+            rememberSymbolVector(MiuixIcons.Symbol.File),
+            rememberSymbolVector(MiuixIcons.Symbol.Folder),
+            rememberSymbolVector(MiuixIcons.Symbol.Edit),
+        )
         TopLayer {
             GlassTransformPopup(
                 show = showPopup,
@@ -295,7 +291,7 @@ internal fun AgentAttachmentPickerButton(
                 onMeasured = { measuredPopupHeightPx = it.height },
                 anchorContent = {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Add,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                         contentDescription = null,
                         modifier = Modifier.size(23.dp),
                         tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
@@ -399,11 +395,13 @@ internal fun PendingFileReferenceStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = if (reference.kind == AgentFileReferenceKind.Directory) {
-                        Icons.Rounded.FolderOpen
-                    } else {
-                        Icons.Rounded.Description
-                    },
+                    painter = rememberSymbolPainter(
+                        if (reference.kind == AgentFileReferenceKind.Directory) {
+                            MiuixIcons.Symbol.Folder
+                        } else {
+                            MiuixIcons.Symbol.File
+                        },
+                    ),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = MiuixTheme.colorScheme.primary,
@@ -425,7 +423,7 @@ internal fun PendingFileReferenceStrip(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                         contentDescription = stringResource(R.string.ui_remove_file_reference_04bbfc),
                         modifier = Modifier.size(15.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -490,11 +488,13 @@ internal fun SentFileReferenceFlow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = if (reference.kind == AgentFileReferenceKind.Directory) {
-                        Icons.Rounded.FolderOpen
-                    } else {
-                        Icons.Rounded.Description
-                    },
+                    painter = rememberSymbolPainter(
+                        if (reference.kind == AgentFileReferenceKind.Directory) {
+                            MiuixIcons.Symbol.Folder
+                        } else {
+                            MiuixIcons.Symbol.File
+                        },
+                    ),
                     contentDescription = null,
                     modifier = Modifier.size(17.dp),
                     tint = MiuixTheme.colorScheme.primary,
