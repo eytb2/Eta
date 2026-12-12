@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.clipToBounds
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.termux.terminal.TerminalSession
@@ -291,7 +292,8 @@ internal fun TermuxTerminalView(
 
     AndroidView(
         factory = { terminalView },
-        modifier = modifier,
+        // Termux fills the canvas with drawColor. Clip it before it can paint over the toolbar and session tabs.
+        modifier = modifier.clipToBounds(),
         update = { view ->
             val curSession = activeSessionId?.let { store.getSession(it) }
             if (curSession != null && view.mTermSession !== curSession) {
