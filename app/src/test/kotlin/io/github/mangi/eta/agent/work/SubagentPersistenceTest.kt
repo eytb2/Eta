@@ -1,7 +1,7 @@
 package io.github.mangi.eta.agent.work
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import io.github.mangi.eta.agent.subagent.LegacySubagentImporter
 import io.github.mangi.eta.data.db.EtaDatabase
 import java.io.File
@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 class SubagentPersistenceTest {
     @get:Rule val temp = TemporaryFolder()
 
-    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val context: Context get() = RuntimeEnvironment.getApplication()
 
     /** 旧文件按会话哈希命名；只用已知持久会话枚举，绝不从哈希猜 key。 */
     @Test
@@ -54,9 +54,10 @@ class SubagentPersistenceTest {
     @Test
     fun importIsIdempotentAndKeepsExistingRows() {
         val directory = temp.newFolder("contexts")
-        writeLegacyFile(directory, "import-scope")
+        writeLegacyFile(directory, "import-scope", writable = false)
         val first = LegacySubagentImporter.importKnownScopes(context, listOf("import-scope"), directory)
         assertEquals(1, first.imported)
+        writeLegacyFile(directory, "import-scope", writable = true)
         val second = LegacySubagentImporter.importKnownScopes(context, listOf("import-scope"), directory)
         assertEquals(0, second.imported)
         assertEquals(1, second.skippedExisting)

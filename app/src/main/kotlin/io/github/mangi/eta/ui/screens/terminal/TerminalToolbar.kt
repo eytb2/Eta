@@ -1,4 +1,11 @@
 package io.github.mangi.eta.ui.screens.terminal
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Column
+import top.yukonga.miuix.kmp.icon.symbol.More
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
 
@@ -67,6 +74,7 @@ internal fun TerminalToolbar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
+    var showActions by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -86,30 +94,45 @@ internal fun TerminalToolbar(
         )
         Box {
             ToolbarIcon(
-                icon = MiuixIcons.Symbol.Layers,
-                contentDescription = stringResource(R.string.terminal_sessions),
+                icon = MiuixIcons.Symbol.More,
+                contentDescription = stringResource(R.string.terminal_manage_title),
                 badge = sessionCount.takeIf { it > 1 }?.toString(),
-                onClick = onOpenSessions,
-            )
-            ToolbarIcon(
-                icon = MiuixIcons.Symbol.DigitalStatistics,
-                contentDescription = stringResource(R.string.terminal_daemon_tasks),
                 dot = daemonRunning,
-                onClick = onOpenTasks,
+                onClick = { showActions = true },
             )
-            if (modeTarget != null) {
-                ToolbarIcon(
-                    icon = if (modeTarget == TerminalModeTarget.CONSOLE) MiuixIcons.Symbol.Computer else MiuixIcons.Symbol.ListView,
-                    contentDescription = stringResource(
-                        if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode,
-                    ),
-                    onClick = onSwitchMode,
-                )
+            if (showActions) {
+                Popup(
+                    alignment = Alignment.TopEnd,
+                    onDismissRequest = { showActions = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    Column(Modifier.widthIn(min = 180.dp, max = 280.dp)
+                        .squircleBackground(MiuixTheme.colorScheme.surfaceContainer, 12.dp).padding(6.dp)) {
+                        TerminalMenuAction(stringResource(R.string.terminal_sessions), MiuixIcons.Symbol.Layers) {
+                            showActions = false; onOpenSessions()
+                        }
+                        TerminalMenuAction(stringResource(R.string.terminal_daemon_tasks), MiuixIcons.Symbol.DigitalStatistics) {
+                            showActions = false; onOpenTasks()
+                        }
+                        if (modeTarget != null) TerminalMenuAction(
+                            stringResource(if (modeTarget == TerminalModeTarget.CONSOLE) R.string.terminal_console_mode else R.string.terminal_block_mode),
+                            if (modeTarget == TerminalModeTarget.CONSOLE) MiuixIcons.Symbol.Computer else MiuixIcons.Symbol.ListView,
+                        ) { showActions = false; onSwitchMode() }
+                    }
+                }
             }
         }
     }
 }
 
+@Composable
+private fun TerminalMenuAction(label: String, icon: VariableSymbol, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painter = rememberSymbolPainter(icon), contentDescription = null, modifier = Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface)
+        Text(label, color = MiuixTheme.colorScheme.onSurface)
+    }
+}
 
 @Composable
 private fun EnvironmentSegments(

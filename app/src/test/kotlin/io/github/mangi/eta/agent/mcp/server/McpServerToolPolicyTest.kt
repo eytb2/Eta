@@ -19,6 +19,13 @@ class McpServerToolPolicyTest {
     @Test
     fun everyLocalToolIsClassifiedOrExplicitlyExcluded() {
         val excluded = setOf(
+            // Fork task controls and virtual displays require a local interactive session.
+            "ask_question", "update_plan", "task_control", "project_context", "change_set",
+            "project_memory", "project_history", "task_schedule",
+            "virtual_display_create", "virtual_display_start_app", "virtual_display_screenshot",
+            "virtual_display_tap", "virtual_display_swipe", "virtual_display_key",
+            "virtual_display_release", "virtual_display_status", "virtual_display_takeover",
+            "virtual_display_present_to_user",
             "memory_get", "memory_write", "character_memory_get", "character_memory_write",
             "skills_list", "skills_read", "skills_read_resource", "skills_list_curated",
             "skills_inspect_github", "skills_install_from_github", "generate_image",

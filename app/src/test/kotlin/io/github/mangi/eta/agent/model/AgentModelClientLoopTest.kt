@@ -109,7 +109,7 @@ class AgentModelClientLoopTest {
             AgentModelClient.ToolResult("""{"ok":true}""")
         }, provider = provider)
         val history = provider.requests.last()
-        val ids = (0 until history.length()).map(history::getJSONObject).filter { it.optString("role") == "tool" }.map { it.optString("tool_call_id") }
+        val ids = history.filterIsInstance<AgentMessage.ToolResult>().map { it.toolCallId }
         assertEquals(listOf("first", "second"), ids)
     }
 
