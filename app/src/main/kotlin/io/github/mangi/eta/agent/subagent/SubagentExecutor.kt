@@ -227,7 +227,11 @@ internal class SubagentExecutor(
             if (!force && lastEmittedJson != null && now - lastEmitNanos < PROGRESS_THROTTLE_NANOS) {
                 return lastEmittedJson.orEmpty()
             }
-            val encoded = tracker.wireSnapshot().encodeForWire()
+            val snapshot = tracker.wireSnapshot()
+            activeHandle.steps = snapshot.steps.takeLast(6).map { step ->
+                step.toolName.ifBlank { step.kind } + " · " + step.status
+            }
+            val encoded = snapshot.encodeForWire()
             if (!force && encoded == lastEmittedJson) {
                 return encoded
             }

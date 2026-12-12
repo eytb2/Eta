@@ -1,0 +1,14 @@
+<resources>
+    <string name="work_title">任務中心</string>
+    <string name="work_close">關閉</string>
+    <string name="work_agent">子智慧體 · %1$s</string>
+    <string name="work_stop">停止</string>
+    <string name="work_expired">任務已變更或結束，請重新整理後重試</string>
+    <string name="work_missing">原對話已不存在</string>
+    <string name="work_resize">調整大小</string>
+    <string name="work_dock">停靠</string>
+    <string name="work_float">浮動</string>
+    <string name="work_minimize">最小化</string>
+    <string name="work_restore">還原</string>
+    <string name="work_counts">執行 %1$d · 待處理 %2$d</string>
+</resources>

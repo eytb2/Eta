@@ -1,0 +1,14 @@
+<resources>
+    <string name="work_title">Tasks</string>
+    <string name="work_close">Close</string>
+    <string name="work_agent">Subagent · %1$s</string>
+    <string name="work_stop">Stop</string>
+    <string name="work_expired">Task changed or ended. Refresh and retry.</string>
+    <string name="work_missing">Conversation no longer exists</string>
+    <string name="work_resize">Resize</string>
+    <string name="work_dock">Dock</string>
+    <string name="work_float">Undock</string>
+    <string name="work_minimize">Minimize</string>
+    <string name="work_restore">Restore</string>
+    <string name="work_counts">%1$d running · %2$d pending</string>
+</resources>

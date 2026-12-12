@@ -10,6 +10,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -38,6 +40,9 @@ internal object VirtualDisplayBubble {
     private var badgeView: TextView? = null
     private var popup: View? = null
     private var ballParams: WindowManager.LayoutParams? = null
+    var onLeft by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
     private var pulse: ObjectAnimator? = null
 
     /** 最近一次列表收拢时刻：点球时列表的 OUTSIDE-dismiss 会先于球的 onClick 触发，
@@ -152,6 +157,7 @@ internal object VirtualDisplayBubble {
                         moved = true
                         val metrics = appContext.resources.displayMetrics
                         newParams.x = (newParams.x + dx.toInt()).coerceIn(0, metrics.widthPixels - v.width)
+                        onLeft = newParams.x < metrics.widthPixels / 2
                         newParams.y = (newParams.y + dy.toInt()).coerceIn(0, metrics.heightPixels - v.height)
                         downX = ev.rawX
                         downY = ev.rawY
@@ -175,6 +181,7 @@ internal object VirtualDisplayBubble {
                 view = frame
                 iconView = ball
                 badgeView = badge
+                onLeft = newParams.x < appContext.resources.displayMetrics.widthPixels / 2
                 ballParams = newParams
             }
             .onFailure { /* 无悬浮窗权限等：放弃悬浮球，常驻通知仍是入口 */ }
@@ -430,6 +437,7 @@ internal object VirtualDisplayBubble {
     /** 撤掉悬浮球本体；ballParams 由调用方清理（hide 里用于位置记忆）。 */
     private fun hideInternal() {
         val v = view ?: return
+        onLeft = false
         view = null
         runCatching { v.context.getSystemService(WindowManager::class.java)?.removeView(v) }
     }

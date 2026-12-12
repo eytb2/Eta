@@ -1270,7 +1270,10 @@ internal class AgentAppState(
 
     fun selectConversation(conversationId: String) {
         if (homeState.messageEdit != null) cancelMessageEdit()
-        val state = conversationsById[conversationId] ?: return
+        val state = conversationsById[conversationId] ?: run {
+            Toast.makeText(appContext, R.string.work_missing, Toast.LENGTH_SHORT).show()
+            return
+        }
         draftProjectId = null
         val selectionVersion = ++conversationSelectionVersion
         cancelHistoryPageLoad()

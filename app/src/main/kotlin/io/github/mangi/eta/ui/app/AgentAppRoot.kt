@@ -521,6 +521,10 @@ fun AgentAppRoot(
             onDismissConversationPane = { conversationPaneOpen = false },
             onSearchConversations = { query -> agentState.updateSearchQuery(query) },
             onOpenFind = { agentState.openFindInConversation() },
+            onResumeWork = { id, reply ->
+                requestExecutionNotifications()
+                agentState.resumeWorkTask(id, reply)
+            },
             onNewConversation = { createConversation() },
             onOpenTerminal = { pushRoute(AppRoute.Terminal) },
             onOpenBrowser = { openConversationBrowser() },

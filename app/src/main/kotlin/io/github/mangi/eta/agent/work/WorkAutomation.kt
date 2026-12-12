@@ -27,7 +27,7 @@ internal object WorkAutomation {
         notifications.execute { runCatching { notification(context.applicationContext, packageName, text, postedAt) } }
     }
     private fun jobId(id: String): Int = 0x51000000 or (id.hashCode() and 0x00ffffff)
-    fun enable(context: Context, id: String) {
+    fun enable(context: Context, id: String, expectedState: String? = null) {
         val store = WorkStore.open(context)
         val item = store.get("automations")?.getJSONArray("items")?.objects()?.firstOrNull { it.optString("id") == id } ?: error("计划不存在")
         require(item.optString("state") !in setOf("running", "uncertain")) { "该计划仍在运行或结果不确定，请先核实" }
@@ -36,6 +36,7 @@ internal object WorkAutomation {
         val policy = WorkSession.policyKey(store.settings())
         store.mutate("automations") { data ->
             data.getJSONArray("items").objects().first { it.optString("id") == id }
+                .also { check(it.optString("state") == (expectedState ?: item.optString("state"))) { "计划状态已变化，请刷新" } }
                 .put("state", "enabled").put("project_policy", policy)
                 .put("model_id", config.model).put("provider_id", config.providerId)
                 .put("model_endpoint", WorkStore.sha256(config.baseUrl)).put("enabled_at", System.currentTimeMillis())
@@ -46,9 +47,11 @@ internal object WorkAutomation {
             }
         } else try { schedule(context, id) } catch (failure: Exception) { cancel(context, id); throw failure }
     }
-    fun cancel(context: Context, id: String) {
+    fun cancel(context: Context, id: String, expectedState: String? = null) {
         WorkStore.open(context).mutate("automations") { data ->
-            data.getJSONArray("items").objects().first { it.optString("id") == id }.put("state", "cancelled")
+            data.getJSONArray("items").objects().first { it.optString("id") == id }
+                .also { check(expectedState == null || it.optString("state") == expectedState) { "计划状态已变化，请刷新" } }
+                .put("state", "cancelled")
         }
         context.getSystemService(JobScheduler::class.java).cancel(jobId(id))
         releaseIfIdle(context)

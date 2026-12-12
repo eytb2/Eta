@@ -138,7 +138,7 @@ internal object WorkDiagnostics {
     }
     fun needsAttention(task: JSONObject, summary: Summary): Boolean = task.optString("state") != "completed" &&
         (summary.failures > 0 || summary.unknown > 0 || summary.approvals > 0 || summary.runFailure != null ||
-            task.optString("state") in setOf("blocked", "interrupted", "corrupt"))
+            task.optString("state") in setOf("blocked", "interrupted", "corrupt", "awaiting_approval", "awaiting_input"))
 
     fun report(task: JSONObject): String = buildString {
         val summary = summarize(task)

@@ -14,7 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.Text
+import io.github.mangi.eta.ui.components.WorkWindow
+import io.github.mangi.eta.ui.components.WorkWindowState
+import io.github.mangi.eta.ui.components.rememberWorkWindow
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -108,6 +118,7 @@ internal fun AgentAppShell(
     onDismissConversationPane: () -> Unit,
     onSearchConversations: (String) -> Unit,
     onOpenFind: () -> Unit = {},
+    onResumeWork: (String, String) -> Unit = { _, _ -> },
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -164,6 +175,8 @@ internal fun AgentAppShell(
         }
     }
 
+    val workWindow = rememberWorkWindow(currentRoute is AppRoute.Home && isCurrentRoute)
+    val wide = rememberWindowWidthDp() >= 840.dp
     val pageContent: @Composable () -> Unit = {
         // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
         val scrollBehavior = if (currentRoute is AppRoute.Home) null else MiuixScrollBehavior()
@@ -187,7 +200,7 @@ internal fun AgentAppShell(
                         onNewConversation = onHomeNewConversationInContext ?: onNewConversation,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
-                        onOpenFind = onOpenFind,
+                        onOpenFind = onOpenFind, workWindow = workWindow,
                         homeTitle = homeTitle,
                         homeCharacter = homeCharacter,
                         homeModelPickerState = homeModelPickerState,
@@ -209,7 +222,14 @@ internal fun AgentAppShell(
                             else Modifier,
                         ),
                 ) {
-                    content(padding)
+                    val showWindow = currentRoute is AppRoute.Home && workWindow.open
+                    val dock = showWindow && wide && workWindow.docked && !workWindow.minimized
+                    Box(Modifier.fillMaxSize().padding(end = if (dock) 380.dp else 0.dp)) {
+                        content(padding)
+                    }
+                    if (showWindow) {
+                        WorkWindow(workWindow, wide, onResumeWork, onSelectConversation, onOpenPermissions)
+                    }
                 }
             }
         }
@@ -288,6 +308,7 @@ private fun AgentTopBar(
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenFind: () -> Unit,
+    workWindow: WorkWindowState,
     homeTitle: String?,
     homeCharacter: RoleplayChatUi?,
     homeModelPickerState: AgentModelPickerUiState?,
@@ -306,7 +327,7 @@ private fun AgentTopBar(
             onNewConversation = onNewConversation,
             onOpenTerminal = onOpenTerminal,
             onOpenBrowser = onOpenBrowser,
-            onOpenFind = onOpenFind,
+            onOpenFind = onOpenFind, workWindow = workWindow,
             onEditCurrentProject = onEditCurrentProject,
         ) {
             AgentTopBarChatHeader(
@@ -341,6 +362,7 @@ private fun HomeTopBar(
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenFind: () -> Unit,
+    workWindow: WorkWindowState,
     onEditCurrentProject: (() -> Unit)? = null,
     centerContent: @Composable () -> Unit,
 ) {
@@ -413,6 +435,26 @@ private fun HomeTopBar(
                 contentAlignment = Alignment.Center,
             ) {
                 centerContent()
+            }
+            GlassIconButton(
+                onClick = {
+                    workWindow.open = !workWindow.open || workWindow.minimized
+                    workWindow.minimized = false
+                },
+                backdrop = buttonBackdrop,
+            ) {
+                Box {
+                    Icon(imageVector = Icons.Outlined.Assignment, modifier = Modifier.size(26.dp),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        contentDescription = stringResource(R.string.work_title))
+                    if (workWindow.pending > 0) {
+                        Text(if (workWindow.pending > 99) "99+" else workWindow.pending.toString(),
+                            modifier = Modifier.align(Alignment.TopEnd).offset(6.dp, (-4).dp)
+                                .background(MiuixTheme.colorScheme.primary, CircleShape)
+                                .padding(horizontal = 4.dp),
+                            fontSize = 11.sp, color = MiuixTheme.colorScheme.onPrimary)
+                    }
+                }
             }
             // 页内查找入口（本地功能：会话内查找并高亮）
             GlassIconButton(

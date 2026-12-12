@@ -10,16 +10,19 @@ import java.util.UUID
 
 /** Explicit user review actions do not require another model call and never replay arbitrary tool calls. */
 internal object WorkReview {
-    fun reconcileStale(store: WorkStore): List<JSONObject> = store.list().map { task ->
+    fun reconcileStale(store: WorkStore): List<JSONObject> = store.list().map { reconcileTask(store, it) }
+
+    fun reconcileTask(store: WorkStore, task: JSONObject): JSONObject =
         if (task.optString("state") in setOf("running", "reviewing") && task.optString("epoch") != WorkSession.epoch) {
             store.update(task.getString("id")) {
+                if (it.optString("state") !in setOf("running", "reviewing") || it.optString("epoch") == WorkSession.epoch) return@update
                 it.put("state", "interrupted")
                 it.optJSONArray("operations")?.objects()?.filter { op -> op.optString("state") == "started" }?.forEach { op -> op.put("state", "unknown") }
             }
         } else task
-    }
     fun approve(store: WorkStore, taskId: String, approvalId: String, allow: Boolean) = store.update(taskId) {
         val item = it.getJSONArray("pending").objects().firstOrNull { p -> p.optString("id") == approvalId && p.optString("state") in setOf("pending", "approved") } ?: error("审批已失效")
+        require(!allow || item.optString("state") == "pending") { "该审批已经处理" }
         item.put("state", if (allow) "approved" else "denied").put("expires_at", System.currentTimeMillis() + 10 * 60_000)
         it.put("state", "blocked")
     }

@@ -54,7 +54,9 @@ internal object SubagentSessionStore {
         val subagentId: String,
         val controller: AgentRunController,
         val userCancelled: AtomicBoolean = AtomicBoolean(false),
-    )
+    ) {
+        @Volatile var steps: List<String> = emptyList()
+    }
 
     sealed interface CreateOutcome {
         data class Created(val record: SessionRecord, val handle: ActiveHandle) : CreateOutcome
@@ -419,6 +421,21 @@ internal object SubagentSessionStore {
      * 用户从检视面板单独停止某一个运行中的子分身。
      * 只取消目标子分身，不扩散到父运行或同轮并发的其他子分身。
      */
+    data class ActiveSession(val handle: ActiveHandle, val steps: List<String>)
+
+    fun activeSessions(): List<ActiveSession> = synchronized(lock) {
+        activeHandles.values.map { ActiveSession(it, it.steps) }
+    }
+
+    fun stopSession(handle: ActiveHandle): Boolean {
+        synchronized(lock) {
+            if (activeHandles[composeKey(handle.sessionScopeKey, handle.subagentId)] !== handle ||
+                !handle.userCancelled.compareAndSet(false, true)) return false
+        }
+        handle.controller.cancel()
+        return true
+    }
+
     fun cancelSubagentByUser(
         parentRunId: String,
         toolCallId: String,
