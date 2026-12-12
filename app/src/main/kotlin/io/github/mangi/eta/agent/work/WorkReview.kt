@@ -20,8 +20,9 @@ internal object WorkReview {
                 it.optJSONArray("operations")?.objects()?.filter { op -> op.optString("state") == "started" }?.forEach { op -> op.put("state", "unknown") }
             }
         } else task
-    fun approve(store: WorkStore, taskId: String, approvalId: String, allow: Boolean) = store.update(taskId) {
+    fun approve(store: WorkStore, taskId: String, approvalId: String, allow: Boolean, expectedPending: Boolean = false) = store.update(taskId) {
         val item = it.getJSONArray("pending").objects().firstOrNull { p -> p.optString("id") == approvalId && p.optString("state") in setOf("pending", "approved") } ?: error("审批已失效")
+        if (expectedPending) require(it.optString("state") == "awaiting_approval" && item.optString("state") == "pending") { "请求已变更，请重新选择" }
         require(!allow || item.optString("state") == "pending") { "该审批已经处理" }
         item.put("state", if (allow) "approved" else "denied").put("expires_at", System.currentTimeMillis() + 10 * 60_000)
         it.put("state", "blocked")
@@ -103,8 +104,10 @@ internal object WorkReview {
             }
         } finally { executor.close() }
     }
-    fun submitMcpInput(store: WorkStore, id: String, text: String) = store.update(id) { task ->
+    fun submitMcpInput(store: WorkStore, id: String, text: String, operationId: String? = null) = store.update(id) { task ->
         val pending = task.optJSONObject("pending_mcp") ?: error("没有等待的远程请求")
+        if (operationId != null) require(task.optString("state") == "awaiting_input" &&
+            pending.optString("operation_id") == operationId && !pending.has("approved_inputs")) { "远程请求已变更" }
         val contract = pending.optJSONObject("continuation") ?: error("服务器未提供可验证续接合同，请先人工处理并核实")
         val input = JSONObject(text)
         McpContinuation.validateInput(contract, input)

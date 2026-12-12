@@ -1,5 +1,4 @@
 <resources>
-    <string name="work_title">Tasks</string>
     <string name="work_close">Close</string>
     <string name="work_agent">Subagent · %1$s</string>
     <string name="work_stop">Stop</string>
@@ -10,5 +9,18 @@
     <string name="work_float">Undock</string>
     <string name="work_minimize">Minimize</string>
     <string name="work_restore">Restore</string>
-    <string name="work_counts">%1$d running · %2$d pending</string>
+    <string name="work_title">Task history and settings</string>
+    <string name="plan_title">Task plan</string>
+    <string name="plan_current">Latest plan</string>
+    <string name="plan_empty">No plan yet</string>
+    <string name="plan_hint">Steps will appear here when the agent creates a plan.</string>
+    <string name="plan_active">In progress</string>
+    <string name="plan_done">Completed</string>
+    <string name="plan_next">Pending</string>
+    <string name="plan_count">Plan  %1$d / %2$d</string>
+    <string name="choice_limit">Allow this exact call once within 10 minutes and resume the task.</string>
+    <string name="choice_deny">Deny</string>
+    <string name="choice_allow">Allow once and resume</string>
+    <string name="choice_input">Input (JSON) · %1$s</string>
+    <string name="choice_resume">Continue with my selection. Do not repeat unrelated actions.</string>
 </resources>

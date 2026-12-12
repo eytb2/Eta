@@ -69,7 +69,6 @@ internal fun WorkCenterContent(
     onResume: (String, String) -> Unit,
     onOpenConversation: (String) -> Unit,
     onOpenPermissions: () -> Unit,
-    sharedIndex: WorkIndex? = null,
 ) {
     val context = LocalContext.current
     val store = remember { WorkStore.open(context) }
@@ -85,7 +84,7 @@ internal fun WorkCenterContent(
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingActions = WorkActions.inFlight
     val busy = pendingActions[selected ?: "settings"] == true
-    val index = remember(sharedIndex) { sharedIndex ?: WorkIndex(store) }
+    val index = remember { WorkIndex(store) }
     val refreshLock = remember { Mutex() }
     var detailRecord by remember { mutableStateOf<JSONObject?>(null) }
     var sessions by remember { mutableStateOf(emptyList<SubagentSessionStore.ActiveSession>()) }
@@ -260,7 +259,7 @@ internal fun WorkCenterContent(
                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Eta 任务诊断", WorkDiagnostics.report(task)))
                         notice = "已复制诊断摘要"
                     }
-                    if (task.optJSONObject("pending_mcp") == null && !active && task.optString("state") !in setOf("completed", "corrupt")) {
+                    if (workDecision(task) == null && task.optJSONObject("pending_mcp") == null && !active && task.optString("state") !in setOf("completed", "corrupt")) {
                         WorkButton(if (diagnosis.unknown > 0) "继续原任务 · 先取证" else "继续原任务", !busy) {
                             resumeTask(task, if (diagnosis.unknown > 0) "先读取当前任务与未知操作的实际结果，仅进行结构化查询，不重放结果未知的副作用操作。" else reply)
                         }
@@ -273,39 +272,17 @@ internal fun WorkCenterContent(
                         action { WorkReview.grantHistory(store, task, !granted) }
                     }
                 }
-                val mcp = task.optJSONObject("pending_mcp")
-                val contract = mcp?.optJSONObject("continuation")
                 task.optJSONArray("steps")?.objects()?.forEach { step -> Text("${step.optString("status")} · ${step.optString("step")}\n${step.optString("criteria")}", color = colors.onSurface) }
                 val sources = task.optJSONArray("instruction_sources")?.objects().orEmpty()
                 if (sources.isNotEmpty()) Text("项目规则：\n" + sources.joinToString("\n") { it.optString("path") }, color = colors.onSurfaceVariantSummary)
-                task.optJSONObject("question")?.let { question ->
+                task.optJSONObject("question")?.takeIf { workDecision(task) == null }?.let { question ->
                     Text("等待用户输入", color = colors.primary)
                     SelectionContainer { Text(question.toString(2), color = colors.onSurface) }
                 }
-                task.optJSONArray("pending")?.objects().orEmpty().filter { it.optString("state") in setOf("pending", "approved") }.forEach { pending ->
-                    Text("精确授权 · ${pending.optString("tool")} · ${pending.optString("state")}", color = colors.primary)
-                    SelectionContainer { Text(pending.optJSONObject("arguments")?.toString(2).orEmpty(), color = colors.onSurface, fontFamily = FontFamily.Monospace) }
-                    Text("批准后十分钟内仅允许执行一次；批准本身不执行。", color = colors.onSurfaceVariantSummary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WorkButton("批准一次", !busy && pending.optString("state") == "pending") { action { WorkReview.approve(store, task.getString("id"), pending.getString("id"), true) } }
-                        WorkButton("拒绝", !busy) { action { WorkReview.approve(store, task.getString("id"), pending.getString("id"), false) } }
-                    }
-                }
-                contract?.optJSONObject("input_fields")?.let { fields ->
-                    fields.keys().asSequence().toList().forEach { key ->
-                        val options = fields.optJSONObject(key)?.optJSONArray("enum")
-                        if (options != null) {
-                            Text("远程输入 · $key（请明确选择）", color = colors.onSurface)
-                            for (i in 0 until options.length().coerceAtMost(20)) {
-                                WorkButton(options.get(i).toString(), !busy) {
-                                    val input = runCatching { JSONObject(reply) }.getOrDefault(JSONObject())
-                                    input.put(key, options.get(i)); reply = input.toString()
-                                }
-                            }
-                        }
-                    }
-                    Text("远程输入以 JSON 提交；服务器固定参数不可修改，未知续接接口不会自动重放。", color = colors.onSurfaceVariantSummary)
-                }
+                workDecision(task)?.let { WorkDecisionSheet(it, { id, message ->
+                    onResume(id, message)
+                    onDismiss()
+                }, autoOpen = false) }
                 task.optJSONArray("operations")?.objects()?.filter { it.optString("state") in setOf("unknown", "waiting_input") }?.forEach { op ->
                     Text("结果未知 · ${op.optString("tool")}\n${op.optString("summary")}", color = colors.primary)
                     Text("请先从实际文件/目标应用核实结果。此按钮只记录人工确认，不重放操作。", color = colors.onSurfaceVariantSummary)
@@ -334,7 +311,7 @@ internal fun WorkCenterContent(
                 }
                 diff?.let { SelectionContainer { Text(it, color = colors.onSurface, fontFamily = FontFamily.Monospace) } }
                 WorkField("补充说明/问题回答（可留空继续）", reply, { reply = it })
-                WorkButton("继续原任务", !busy && !active && task.optString("state") !in setOf("completed", "corrupt")) {
+                WorkButton("继续原任务", workDecision(task) == null && !busy && !active && task.optString("state") !in setOf("completed", "corrupt")) {
                     resumeTask(task, reply)
                 }
                 WorkButton("人工验收完成", !busy && !active) { action { WorkReview.acceptTask(store, task.getString("id")) } }
@@ -351,7 +328,7 @@ internal fun WorkCenterContent(
 }
 
 @Composable
-private fun WorkField(label: String, value: String, onChange: (String) -> Unit, numeric: Boolean = false) {
+internal fun WorkField(label: String, value: String, onChange: (String) -> Unit, numeric: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
         BasicTextField(value, onValueChange = { if (!numeric || it.all(Char::isDigit)) onChange(it) },
@@ -360,7 +337,7 @@ private fun WorkField(label: String, value: String, onChange: (String) -> Unit, 
     }
 }
 @Composable
-private fun WorkButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun WorkButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 44.dp).background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(10.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(12.dp)) {
         Text(label, color = if (enabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 14.sp)

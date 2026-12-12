@@ -1,12 +1,14 @@
 package io.github.mangi.eta.agent.work
 
+import io.github.mangi.eta.agent.tool.AgentPlanStep
+import io.github.mangi.eta.agent.tool.AgentPlanTool
 import org.json.JSONObject
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
 
 /** Only the selected record retains evidence, messages and file changes. Call from IO. */
 internal class WorkIndex(private val store: WorkStore) {
-    data class Row(val item: JSONObject, val summary: WorkDiagnostics.Summary)
+    data class Row(val item: JSONObject, val summary: WorkDiagnostics.Summary, val steps: List<AgentPlanStep>)
     private data class Stamp(val key: Any?, val modified: java.nio.file.attribute.FileTime, val size: Long)
     private data class Entry(val stamp: Stamp, val row: Row)
     private val cache = mutableMapOf<String, Entry>()
@@ -26,14 +28,18 @@ internal class WorkIndex(private val store: WorkStore) {
                 val task = readRecord(id) ?: return@mapNotNull null
                 val brief = JSONObject().put("id", id).put("state", task.optString("state"))
                     .put("goal", task.optString("goal").take(32_000)).put("updated_at", task.optLong("updated_at"))
-                Row(brief, WorkDiagnostics.summarize(task)).also { cache[id] = Entry(stamp, it) }
+                brief.put("conversation", task.optString("conversation"))
+                    .put("has_choice", task.optString("state") == "awaiting_approval" ||
+                        task.optString("state") == "awaiting_input" && task.has("pending_mcp"))
+                val steps = AgentPlanTool.parse(JSONObject().put("plan", task.optJSONArray("steps")))?.plan.orEmpty()
+                Row(brief, WorkDiagnostics.summarize(task), steps).also { cache[id] = Entry(stamp, it) }
             }
         }.sortedByDescending { it.item.optLong("updated_at") }
     }
 
     fun detail(id: String): JSONObject? = readRecord(id)?.let { WorkReview.reconcileTask(store, it) }
 
-    private fun readRecord(id: String): JSONObject? {
+    fun readRecord(id: String): JSONObject? {
         val task = try {
             store.get(id)?.also { require(it.getString("id") == id) }
         } catch (_: Exception) {

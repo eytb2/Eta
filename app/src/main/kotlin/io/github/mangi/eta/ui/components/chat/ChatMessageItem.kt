@@ -280,7 +280,7 @@ internal fun ChatMessageItem(
     messageActionsEnabled: Boolean = true,
     isEditing: Boolean = false,
     askQuestionAnswerable: Boolean = false,
-    onSubmitAnswer: (String) -> Unit = {},
+    onOpenChoice: () -> Unit = {},
     onEditMessage: (String) -> Unit = {},
     onDeleteMessage: (String) -> Unit = {},
     onRegenerateMessage: (String) -> Unit = {},
@@ -370,7 +370,7 @@ internal fun ChatMessageItem(
                 onOpenBrowser = onOpenBrowser,
                 showBrowserShortcut = showBrowserShortcut,
                 canAnswerAskQuestion = messageActionsEnabled && askQuestionAnswerable,
-                onSubmitAnswer = onSubmitAnswer,
+                onOpenChoice = onOpenChoice,
                 modifier = modifier,
                 compact = compact,
             )

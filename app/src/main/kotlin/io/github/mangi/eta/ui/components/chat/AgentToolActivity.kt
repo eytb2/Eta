@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import io.github.mangi.eta.ui.components.AgentPlanCard
-import io.github.mangi.eta.ui.components.AskQuestionCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,7 +97,7 @@ internal fun ToolActivityMessage(
     onOpenBrowser: () -> Unit,
     showBrowserShortcut: Boolean,
     canAnswerAskQuestion: Boolean,
-    onSubmitAnswer: (String) -> Unit,
+    onOpenChoice: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
@@ -112,15 +111,12 @@ internal fun ToolActivityMessage(
         }
     }
     if (payload != null) {
-        AskQuestionCard(
-            items = payload.questions,
-            // 仍在执行中的提问不开放作答，避免提交与当前这一轮抢跑。
-            // 已结束（含被中断后恢复的 Unknown）都允许作答：用户的选择本来就是一条新消息，
-            // 提问已呈现却不让回答，会把这条任务彻底卡死。
-            // 过期提问由调用方通过 answerableAskQuestionId 排除，不在这里判断。
-            canSubmit = canAnswerAskQuestion && message.status != ToolActivityStatusUi.Running,
-            onSubmitAnswer = onSubmitAnswer,
-            modifier = modifier,
+        val available = canAnswerAskQuestion && message.status != ToolActivityStatusUi.Running
+        Text(
+            text = payload.questions.first().question + if (available) "  ·  " + stringResource(R.string.ask_question_awaiting) + "  ↑" else "",
+            color = if (available) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = modifier.padding(horizontal = 20.dp).clickable(enabled = available, onClick = onOpenChoice)
+                .padding(vertical = 12.dp),
         )
         return
     }

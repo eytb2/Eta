@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.components
 
 import org.junit.Assert.*
 import org.junit.Test
+import io.github.mangi.eta.agent.tool.AgentPlanStep
 
 class WorkWindowTest {
     @Test fun positionSurvivesRotationAndKeyboard() {
@@ -28,8 +29,11 @@ class WorkWindowTest {
         }
     }
 
-    @Test fun badgeCountsOnlyActionableStates() {
-        assertTrue(listOf("awaiting_input", "awaiting_approval", "blocked").all(::workPending))
-        assertFalse(listOf("running", "corrupt", "interrupted", "completed").any(::workPending))
+    @Test fun progressCountsStepsOnly() {
+        val plan = ChatPlan("Plan", listOf(AgentPlanStep("A", "completed"),
+            AgentPlanStep("B", "in_progress"), AgentPlanStep("C", "pending")))
+        assertEquals(1, plan.done)
+        assertEquals(2, plan.remaining)
+        assertEquals(0, ChatPlan().remaining)
     }
 }

@@ -605,6 +605,22 @@ internal fun AgentConversationMessages(
         }
         if (lastAskIndex > lastUserIndex) visibleMessages[lastAskIndex].id else null
     }
+    // Keep the selector outside the lazy row so scrolling cannot dismiss an unanswered question.
+    var choiceOpen by rememberSaveable(answerableAskQuestionId) { mutableStateOf(true) }
+    if (messageActionsEnabled && answerableAskQuestionId != null) {
+        val question = visibleMessages.lastOrNull { it.id == answerableAskQuestionId } as? ToolActivityMessageUi
+        if (question != null && question.status != io.github.mangi.eta.ui.model.ToolActivityStatusUi.Running) {
+            val payload = remember(question.command) { AgentToolDisplayPayload.decodeAskQuestion(question.command) }
+            if (payload != null) androidx.compose.runtime.key(question.id) {
+                io.github.mangi.eta.ui.components.ChoiceSheet(choiceOpen, { choiceOpen = false }) {
+                    io.github.mangi.eta.ui.components.AskQuestionCard(payload.questions, true, { answer ->
+                        choiceOpen = false
+                        onSubmitAnswer(answer)
+                    })
+                }
+            }
+        }
+    }
     // 流式消息的渲染会话按 id 提升到列表层持有：item 滚出视口被 LazyColumn 销毁后，
     // 滑回时复用同一解析会话与打字机进度，避免整段内容重新解析并重放显现动画。
     val streamingMarkdownCache = remember { StreamingMarkdownStateCache() }
@@ -980,7 +996,7 @@ internal fun AgentConversationMessages(
                                 // 只有本轮末尾那次提问可以被回答：更早的提问要么已被回答，
                                 // 要么已被后续对话取代，重新提交只会把过期答案塞回会话。
                                 askQuestionAnswerable = message.id == answerableAskQuestionId,
-                                onSubmitAnswer = onSubmitAnswer,
+                                onOpenChoice = { choiceOpen = true },
                                 onEditMessage = onEditMessage,
                                 onDeleteMessage = onDeleteMessage,
                                 onRegenerateMessage = onRegenerateMessage,

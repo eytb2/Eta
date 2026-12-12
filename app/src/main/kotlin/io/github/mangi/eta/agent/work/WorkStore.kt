@@ -51,7 +51,7 @@ internal class WorkStore(val directory: File, private val now: () -> Long = Syst
             val disposable = records.sortedBy { it.lastModified() }.firstOrNull { candidate ->
                 runCatching { read(candidate)?.let { it.optString("state") == "completed" && it.optJSONArray("changes")?.length() == 0 } == true }.getOrDefault(false)
             }
-            require(disposable != null) { "任务已达 500 项，请先在任务中心清理已结束记录" }
+            require(disposable != null) { "任务已达 500 项，请先在工具页的任务记录清理已结束记录" }
             disposable.delete()
         }
         val id = "task-${UUID.randomUUID()}"

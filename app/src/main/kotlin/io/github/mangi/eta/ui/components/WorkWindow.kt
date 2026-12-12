@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,35 +37,47 @@ internal fun workOffset(fraction: Float, travel: Int) =
 internal fun moveWindow(fraction: Float, delta: Float, travel: Int) =
     if (travel > 0) (fraction + delta / travel).coerceIn(0f, 1f) else fraction
 
-internal fun workPending(state: String) = state in setOf("awaiting_approval", "awaiting_input", "blocked")
+internal fun currentPlan(rows: List<WorkIndex.Row>): ChatPlan {
+    val latest = rows.firstOrNull { it.steps.isNotEmpty() } ?: return ChatPlan()
+    return ChatPlan(latest.item.optString("goal").take(160), latest.steps)
+}
 
 internal class WorkWindowState {
-    var index: WorkIndex? = null
+    var plan by mutableStateOf(ChatPlan())
+    var decision by mutableStateOf<WorkDecision?>(null)
     var open by mutableStateOf(false)
     var minimized by mutableStateOf(false)
     var docked by mutableStateOf(false)
-    var pending by mutableIntStateOf(0)
-    var running by mutableIntStateOf(0)
 }
 
 @Composable
-internal fun rememberWorkWindow(active: Boolean): WorkWindowState {
+internal fun rememberWorkWindow(active: Boolean, conversation: String?): WorkWindowState {
     val state = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<WorkWindowState, Boolean>(
         save = { listOf(it.open, it.minimized, it.docked) },
         restore = { WorkWindowState().apply { open = it[0]; minimized = it[1]; docked = it[2] } },
     )) { WorkWindowState() }
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(active, owner) {
+    LaunchedEffect(active, owner, conversation) {
+        state.plan = ChatPlan()
+        state.decision = null
+        if (conversation.isNullOrBlank()) return@LaunchedEffect
         if (!active) return@LaunchedEffect
         val index = withContext(Dispatchers.IO) { WorkIndex(WorkStore.open(context)) }
-        state.index = index
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val rows = withContext(Dispatchers.IO) { runCatching { index.scan() }.getOrNull() }
-                if (rows != null) {
-                    state.pending = rows.count { workPending(it.item.optString("state")) }
-                    state.running = rows.count { it.item.optString("state") == "running" }
+                val snapshot = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val rows = index.scan().filter { it.item.optString("conversation") == conversation }
+                        val plan = currentPlan(rows)
+                        val choice = rows.firstOrNull()?.item?.takeIf { it.optBoolean("has_choice") }
+                            ?.let { index.readRecord(it.getString("id")) }?.let(::workDecision)
+                        plan to choice
+                    }.getOrNull()
+                }
+                if (snapshot != null) {
+                    state.plan = snapshot.first
+                    state.decision = snapshot.second
                 }
                 delay(2_000)
             }
@@ -79,11 +90,7 @@ internal fun rememberWorkWindow(active: Boolean): WorkWindowState {
 internal fun WorkWindow(
     state: WorkWindowState,
     wide: Boolean,
-    onResume: (String, String) -> Unit,
-    onConversation: (String) -> Unit,
-    onPermissions: () -> Unit,
 ) {
-    val holder = rememberSaveableStateHolder()
     val prefs = LocalContext.current.getSharedPreferences("task-window", 0)
     var x by remember { mutableFloatStateOf(prefs.getFloat("x", 1f)) }
     var y by remember { mutableFloatStateOf(prefs.getFloat("y", .1f)) }
@@ -93,7 +100,7 @@ internal fun WorkWindow(
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 60.dp).padding(8.dp)) {
         if (state.minimized) {
             val avoidLeft = io.github.mangi.eta.agent.phone.display.VirtualDisplayBubble.onLeft
-            Text(stringResource(R.string.work_counts, state.running, state.pending),
+            Text(stringResource(R.string.plan_count, state.plan.done, state.plan.steps.size),
                 color = colors.primary, fontSize = 14.sp,
                 modifier = Modifier.align(if (avoidLeft) Alignment.TopEnd else Alignment.TopStart)
                     .shadow(5.dp, shape).clip(shape).background(colors.surface)
@@ -111,7 +118,7 @@ internal fun WorkWindow(
         ) }.size(width, height).shadow(10.dp, shape).clip(shape).background(colors.surface)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
             Row(Modifier.fillMaxWidth().background(colors.surfaceContainer), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.work_title), fontSize = 16.sp, color = colors.onSurface, maxLines = 1,
+                Text(stringResource(R.string.plan_title), fontSize = 16.sp, color = colors.onSurface, maxLines = 1,
                     modifier = Modifier.weight(1f).pointerInput(dx, dy, dock) {
                         if (!dock) detectDragGestures(onDragEnd = {
                             prefs.edit().putFloat("x", x).putFloat("y", y).apply()
@@ -126,11 +133,7 @@ internal fun WorkWindow(
                 WindowButton("−", R.string.work_minimize) { state.minimized = true }
                 WindowButton("×", R.string.work_close) { state.open = false }
             }
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                holder.SaveableStateProvider("content") {
-                    WorkCenterContent({ state.open = false }, onResume, onConversation, onPermissions, state.index)
-                }
-            }
+            AgentPlanPanel(state.plan)
         }
     }
 }

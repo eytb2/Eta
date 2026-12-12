@@ -458,9 +458,9 @@ internal class AgentLoop(
                     val waiting = outcomes.first { io.github.mangi.eta.agent.tool.AskQuestionTool.isAwaitingUser(it.call.name, it.result.content) }
                     val pending = runCatching { JSONObject(waiting.result.content) }.getOrNull()
                     val content = when (pending?.optString("code")) {
-                        "APPROVAL_REQUIRED" -> "任务已等待授权。请在工具页的任务中心审阅精确调用后批准并继续。"
-                        "MCP_INPUT_REQUIRED" -> "远程工具需要补充输入，已保存等待状态。请查看任务中心的请求并回复；不会自动重放原调用。"
-                        else -> "请在问题卡片中选择后继续，也可以直接输入补充说明。"
+                        "APPROVAL_REQUIRED" -> "请在底部选择器中核对本次操作，再决定是否允许。"
+                        "MCP_INPUT_REQUIRED" -> "远程工具需要补充输入，已保存等待状态。请在底部选择器中回复；不会自动重放原调用。"
+                        else -> "请在底部选择器中作答后继续，也可以直接输入补充说明。"
                     }
                     appendMessage(AgentMessage.assistant(content))
                     publishTranscript()

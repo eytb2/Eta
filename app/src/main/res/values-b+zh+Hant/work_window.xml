@@ -1,5 +1,4 @@
 <resources>
-    <string name="work_title">任務中心</string>
     <string name="work_close">關閉</string>
     <string name="work_agent">子智慧體 · %1$s</string>
     <string name="work_stop">停止</string>
@@ -10,5 +9,18 @@
     <string name="work_float">浮動</string>
     <string name="work_minimize">最小化</string>
     <string name="work_restore">還原</string>
-    <string name="work_counts">執行 %1$d · 待處理 %2$d</string>
+    <string name="work_title">任務記錄與設定</string>
+    <string name="plan_title">任務計畫</string>
+    <string name="plan_current">最近的計畫</string>
+    <string name="plan_empty">目前對話尚無計畫</string>
+    <string name="plan_hint">Agent 制定計畫後，這裡會顯示步驟和進度。</string>
+    <string name="plan_active">進行中</string>
+    <string name="plan_done">已完成</string>
+    <string name="plan_next">待開始</string>
+    <string name="plan_count">任務計畫  %1$d / %2$d</string>
+    <string name="choice_limit">僅允許這組參數對應的操作執行一次，授權有效期為 10 分鐘。確認後繼續任務。</string>
+    <string name="choice_deny">拒絕</string>
+    <string name="choice_allow">允許一次並繼續</string>
+    <string name="choice_input">補充輸入（JSON） · %1$s</string>
+    <string name="choice_resume">請依照本次選擇繼續，不要重複其他操作。</string>
 </resources>

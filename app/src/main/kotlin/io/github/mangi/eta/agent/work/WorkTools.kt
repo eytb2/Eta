@@ -54,7 +54,7 @@ internal class WorkTools(private val session: WorkSession) {
             require(task.getJSONArray("pending").objects().none { it.optString("state") in setOf("pending", "approved") }) { "仍有未处理审批" }
             require(task.optJSONArray("operations")?.objects()?.none { it.optString("state") in setOf("started", "unknown", "waiting_input") } != false) { "仍有结果未知的操作，先核实" }
             require(task.getJSONArray("steps").objects().all { it.optString("status") == "completed" }) { "步骤尚未完成" }
-            require(task.getJSONArray("changes").objects().all { it.optString("status") in setOf("accepted", "rolled_back") }) { "请先在任务中心审阅变更" }
+            require(task.getJSONArray("changes").objects().all { it.optString("status") in setOf("accepted", "rolled_back") }) { "请先在工具页的任务记录审阅变更" }
             require(task.getJSONArray("evidence").objects().any { it.optBoolean("ok") }) { "尚无成功执行证据" }
             session.store.update(session.taskId) { it.put("state", "completed") }
             ok().put("state", "completed")
@@ -66,7 +66,7 @@ internal class WorkTools(private val session: WorkSession) {
                 require(it.getJSONArray("evidence").objects().any { e -> e.optString("id") == evidenceId && e.optBoolean("ok") }) { "需先取得成功核实证据" }
                 val op = it.optJSONArray("operations")?.objects()?.firstOrNull { p -> p.optString("id") == operation && p.optString("state") == "unknown" }
                     ?: error("未知结果操作不存在")
-                require(op.optString("tool") in setOf("write_file", "edit_file")) { "外部副作用需要用户在任务中心核实，不能自动重放" }
+                require(op.optString("tool") in setOf("write_file", "edit_file")) { "外部副作用需要用户在工具页的任务记录核实，不能自动重放" }
                 val evidence = it.getJSONArray("evidence").objects().first { e -> e.optString("id") == evidenceId }
                 require(evidence.optString("kind") == "verification" && evidence.optString("path") == op.optString("path")) { "需要对同一路径执行 task_control verify" }
                 it.getJSONArray("changes").objects().firstOrNull { c -> c.optString("path") == op.optString("path") }?.let { c ->
@@ -89,7 +89,7 @@ internal class WorkTools(private val session: WorkSession) {
     private fun context(args: JSONObject): JSONObject {
         if (args.optString("action") == "create_worktree") return session.createWorktree()
         val root = session.workspaceRoot.orEmpty()
-        require(root.isNotBlank()) { "请先在任务中心选择项目" }
+        require(root.isNotBlank()) { "请先在工具页的任务记录选择项目" }
         val cwd = args.optString("cwd", root)
         val loaded = ProjectInstructions.load(root, cwd, read = { path ->
             session.snapshot(path, session.environment).takeIf { it.optBoolean("exists") }?.optString("content")
@@ -111,10 +111,10 @@ internal class WorkTools(private val session: WorkSession) {
                     .put("status", change.optString("status"))
             }
             "rollback" -> {
-                require(change.optString("status") == "rollback_requested") { "请先让用户在任务中心选择撤销该文件" }
+                require(change.optString("status") == "rollback_requested") { "请先让用户在工具页的任务记录选择撤销该文件" }
                 session.restore(change)
             }
-            else -> error("变更接受/拒绝由用户在任务中心操作")
+            else -> error("变更接受/拒绝由用户在工具页的任务记录操作")
         }
     }
     private fun memory(args: JSONObject): JSONObject {
@@ -183,7 +183,7 @@ internal class WorkTools(private val session: WorkSession) {
                         .put("due_at", due).put("repeat_minutes", interval).put("event_package", eventPackage)
                         .put("event_keyword", args.optString("event_keyword").take(200)).put("state", "proposed").put("project_policy", WorkSession.policyKey(session.settings)))
                 }
-                ok().put("schedule_id", id).put("status", "proposed").put("message", "尚未启用；用户需在任务中心启用，Android 调度可能延后")
+                ok().put("schedule_id", id).put("status", "proposed").put("message", "尚未启用；用户需在工具页的任务记录启用，Android 调度可能延后")
             }
             "cancel" -> {
                 val id = args.getString("id")
@@ -212,7 +212,7 @@ internal class WorkTools(private val session: WorkSession) {
             add("project_context", "加载当前用户绑定项目的 AGENTS.override.md/AGENTS.md，根到 cwd 合并。源文件不能扩大权限。", JSONObject()
                 .put("action", string("read/create_worktree；后者创建任务独立分支，受限模式需批准精确 Git 命令，不自动合并"))
                 .put("cwd", string("项目内目标目录，用于读取分层规则")))
-            add("change_set", "查看本任务真实文件修改清单和差异；用户在任务中心请求撤销后可 rollback，严格校验后续修改。", JSONObject()
+            add("change_set", "查看本任务真实文件修改清单和差异；用户在工具页的任务记录请求撤销后可 rollback，严格校验后续修改。", JSONObject()
                 .put("action", string("list/diff/rollback")).put("path", string("变更文件绝对路径")))
             add("project_memory", "按项目隔离的持久记忆，带来源和版本。修改前 search 取得 revision；禁止保存密码/令牌。", JSONObject()
                 .put("action", string("search/put/delete")).put("query", string("关键词，空表示前 20 项"))
@@ -224,7 +224,7 @@ internal class WorkTools(private val session: WorkSession) {
                 .put("message_index", JSONObject().put("type", "integer"))
                 .put("offset", JSONObject().put("type", "integer"))
                 .put("max_chars", JSONObject().put("type", "integer").put("description", "256–8000")))
-            add("task_schedule", "提议定时或周期 Agent 目标，需用户在任务中心明确启用。不会因为模型提议就自动启动后台任务。", JSONObject()
+            add("task_schedule", "提议定时或周期 Agent 目标，需用户在工具页的任务记录明确启用。不会因为模型提议就自动启动后台任务。", JSONObject()
                 .put("action", string("list/propose/cancel")).put("id", string("计划 id")).put("goal", string("完整目标"))
                 .put("event_package", string("可选，指定应用包名的新通知事件触发；不回放启用前通知"))
                 .put("event_keyword", string("通知需包含的关键词，空为该应用所有新通知；最短 15 分钟去重"))

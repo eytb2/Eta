@@ -51,7 +51,7 @@ class AgentModelClientLoopTest {
         assertEquals(listOf("ask_question"), calls)
         assertEquals(1, provider.requests.size)
         assertFalse(controller.steer("late"))
-        assertTrue(result.content.contains("卡片"))
+        assertTrue(result.content.contains("底部选择器"))
         assertTrue(events.filterIsInstance<AgentEvent.ToolFinished>().any { it.toolCallId == "later" })
     }
 
@@ -80,7 +80,7 @@ class AgentModelClientLoopTest {
             calls++; AgentModelClient.ToolResult("""{"ok":false,"code":"APPROVAL_REQUIRED","status":"awaiting_user"}""")
         }, provider = provider)
         assertEquals(1, calls); assertEquals(1, provider.requests.size)
-        assertTrue(result.content.contains("任务中心"))
+        assertTrue(result.content.contains("底部选择器"))
     }
 
     @Test

@@ -240,7 +240,7 @@ fun AgentToolsScreen(
             ) {
                 item(key = "work-center") {
                     Text(
-                        "任务中心 · 项目 / 授权 / 变更 / 定时任务",
+                        stringResource(R.string.work_title),
                         color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()

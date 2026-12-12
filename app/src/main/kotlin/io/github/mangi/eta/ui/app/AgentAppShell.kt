@@ -175,7 +175,7 @@ internal fun AgentAppShell(
         }
     }
 
-    val workWindow = rememberWorkWindow(currentRoute is AppRoute.Home && isCurrentRoute)
+    val workWindow = rememberWorkWindow(currentRoute is AppRoute.Home && isCurrentRoute, conversationPaneState?.selectedConversationId)
     val wide = rememberWindowWidthDp() >= 840.dp
     val pageContent: @Composable () -> Unit = {
         // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
@@ -227,8 +227,13 @@ internal fun AgentAppShell(
                     Box(Modifier.fillMaxSize().padding(end = if (dock) 380.dp else 0.dp)) {
                         content(padding)
                     }
+                    if (currentRoute is AppRoute.Home && isCurrentRoute && !isHomeStreaming) {
+                        workWindow.decision?.let { decision ->
+                            io.github.mangi.eta.ui.components.WorkDecisionSheet(decision, onResumeWork)
+                        }
+                    }
                     if (showWindow) {
-                        WorkWindow(workWindow, wide, onResumeWork, onSelectConversation, onOpenPermissions)
+                        WorkWindow(workWindow, wide)
                     }
                 }
             }
@@ -446,9 +451,9 @@ private fun HomeTopBar(
                 Box {
                     Icon(imageVector = Icons.Outlined.Assignment, modifier = Modifier.size(26.dp),
                         tint = MiuixTheme.colorScheme.onSurface,
-                        contentDescription = stringResource(R.string.work_title))
-                    if (workWindow.pending > 0) {
-                        Text(if (workWindow.pending > 99) "99+" else workWindow.pending.toString(),
+                        contentDescription = stringResource(R.string.plan_title))
+                    if (workWindow.plan.remaining > 0) {
+                        Text(if (workWindow.plan.remaining > 99) "99+" else workWindow.plan.remaining.toString(),
                             modifier = Modifier.align(Alignment.TopEnd).offset(6.dp, (-4).dp)
                                 .background(MiuixTheme.colorScheme.primary, CircleShape)
                                 .padding(horizontal = 4.dp),

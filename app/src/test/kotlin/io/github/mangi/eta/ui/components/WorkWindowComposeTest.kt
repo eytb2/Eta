@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.tool.AgentPlanStep
 import io.github.mangi.eta.data.model.AppearanceSettings
 import io.github.mangi.eta.ui.app.AgentAppTheme
 import java.time.Duration
@@ -36,7 +37,11 @@ class WorkWindowComposeTest {
         val frames = BroadcastFrameClock()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frames)
         val recomposer = Recomposer(scope.coroutineContext)
-        val state = WorkWindowState().apply { open = true }
+        val state = WorkWindowState().apply {
+            open = true
+            plan = ChatPlan("Example", listOf(AgentPlanStep("Read", "completed"),
+                AgentPlanStep("Build", "in_progress"), AgentPlanStep("Verify", "pending")))
+        }
         try {
             scope.launch { recomposer.runRecomposeAndApplyChanges() }
             val host = ComposeView(activity)
@@ -46,7 +51,7 @@ class WorkWindowComposeTest {
                 AgentAppTheme(AppearanceSettings()) {
                     androidx.compose.foundation.layout.Box {
                         top.yukonga.miuix.kmp.basic.Text("Chat")
-                        if (state.open) WorkWindow(state, false, { _, _ -> }, {}, {})
+                        if (state.open) WorkWindow(state, false)
                     }
                 }
             }
@@ -78,6 +83,9 @@ class WorkWindowComposeTest {
                 }
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
             }
+            val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+            assertTrue(labels.containsAll(listOf("Read", "Build", "Verify", "1 / 3")))
+            assertFalse(labels.any { it.contains("审批") || it.contains("批准") || it.contains("验收") })
             click(R.string.work_resize)
             click(R.string.work_minimize)
             assertTrue(state.minimized)
