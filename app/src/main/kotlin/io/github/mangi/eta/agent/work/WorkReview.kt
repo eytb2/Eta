@@ -17,9 +17,17 @@ internal object WorkReview {
             store.update(task.getString("id")) {
                 if (it.optString("state") !in setOf("running", "reviewing") || it.optString("epoch") == WorkSession.epoch) return@update
                 it.put("state", "interrupted")
-                it.optJSONArray("operations")?.objects()?.filter { op -> op.optString("state") == "started" }?.forEach { op -> op.put("state", "unknown") }
+                it.optJSONArray("operations")?.objects()?.filter { op -> op.optString("state") == "started" }?.forEach { op -> op.put("state", if (op.optBoolean("verification_read")) "failed" else "unknown") }
             }
         } else task
+    fun confirmOutcome(store: WorkStore, id: String, operationId: String) = store.update(id) { task ->
+        require(task.optString("state") !in setOf("running", "reviewing", "completed")) { "任务状态已变化" }
+        val op = task.optJSONArray("operations")?.objects()?.firstOrNull {
+            it.optString("id") == operationId && it.optString("state") == "unknown"
+        } ?: error("该操作已处理")
+        op.put("state", "reconciled").put("reconciled_by_user_at", System.currentTimeMillis())
+    }
+
     fun approve(store: WorkStore, taskId: String, approvalId: String, allow: Boolean, expectedPending: Boolean = false) = store.update(taskId) {
         val item = it.getJSONArray("pending").objects().firstOrNull { p -> p.optString("id") == approvalId && p.optString("state") in setOf("pending", "approved") } ?: error("审批已失效")
         if (expectedPending) require(it.optString("state") == "awaiting_approval" && item.optString("state") == "pending") { "请求已变更，请重新选择" }

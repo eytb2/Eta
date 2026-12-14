@@ -23,4 +23,8 @@
     <string name="choice_allow">允許一次並繼續</string>
     <string name="choice_input">補充輸入（JSON） · %1$s</string>
     <string name="choice_resume">請依照本次選擇繼續，不要重複其他操作。</string>
+    <string name="outcome_hint">操作結果未知，請先檢查實際狀態。全部核實後繼續原任務，不會自動重放命令。</string>
+    <string name="outcome_later">稍後核實</string>
+    <string name="outcome_confirm">我已核實</string>
+    <string name="outcome_resume">我已核實，請先檢查現況再繼續原任務，不要重放該操作。</string>
 </resources>

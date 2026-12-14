@@ -23,4 +23,8 @@
     <string name="choice_allow">Allow once and resume</string>
     <string name="choice_input">Input (JSON) · %1$s</string>
     <string name="choice_resume">Continue with my selection. Do not repeat unrelated actions.</string>
+    <string name="outcome_hint">The result is unknown. Check the actual state first. Confirmation resumes after all checks and does not repeat the command.</string>
+    <string name="outcome_later">Later</string>
+    <string name="outcome_confirm">Verified</string>
+    <string name="outcome_resume">I verified the outcome. Check current state before continuing and do not replay the operation.</string>
 </resources>

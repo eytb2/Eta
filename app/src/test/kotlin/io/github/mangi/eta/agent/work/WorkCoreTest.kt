@@ -107,6 +107,68 @@ class WorkCoreTest {
         completed.tool("terminal_job", args.toString(), result.toString())
         fails { completed.tool("terminal_job", args.toString(), result.toString()) }
     }
+    @Test fun readOnlySearchTimeoutDoesNotBlockNextOperation() {
+        val work = WorkSession(WorkStore(temp.newFolder()), "chat", "run", "inspect")
+        val cmd = """echo "## 找手顺文件"; find /workspace /data/local/tmp/eta -iname "*2FA*" -o -iname "*手顺*" 2>/dev/null | head -20; echo "## 全盘搜"; find / -iname "*2FA*手顺*" 2>/dev/null | head -10"""
+        val executor = work.wrap(AgentModelClient.ToolExecutor { call ->
+            AgentModelClient.ToolResult(if (call.id == "find") """{"ok":false,"timed_out":true}""" else """{"ok":true}""")
+        })
+        executor.execute(AgentModelClient.ToolCall("find", "terminal", JSONObject().put("command", cmd).toString()))
+        assertEquals("failed", work.record().getJSONArray("operations").getJSONObject(0).getString("state"))
+        val next = executor.execute(AgentModelClient.ToolCall("next", "terminal", """{"command":"touch result"}"""))
+        assertTrue(JSONObject(next.content).getBoolean("ok"))
+    }
+
+    @Test fun compoundWritesAndUnknownCommandsStillNeedVerification() {
+        for (command in listOf("find / -delete", "find / -exec touch x ;", "ls > file",
+            "echo $(touch x)", "cat x | sh", "ls; rm x", "curl -X POST https://example.org")) {
+            assertFalse(command, TerminalRecovery.readOnly(JSONObject().put("command", command)))
+        }
+        val work = WorkSession(WorkStore(temp.newFolder()), "chat", "run", "change")
+        var calls = 0
+        val executor = work.wrap(AgentModelClient.ToolExecutor {
+            calls++
+            AgentModelClient.ToolResult("""{"ok":false,"timed_out":true}""")
+        })
+        val call = AgentModelClient.ToolCall("write", "terminal", """{"command":"touch file"}""")
+        executor.execute(call)
+        assertEquals("TOOL_OUTCOME_UNKNOWN", JSONObject(executor.execute(call).content).getString("code"))
+        assertEquals(1, calls)
+        val task = work.record()
+        task.put("state", "review")
+        val decision = checkNotNull(io.github.mangi.eta.ui.components.workDecision(task))
+        assertTrue(decision.verify)
+        work.store.update(work.taskId) { it.put("state", "review") }
+        WorkReview.confirmOutcome(work.store, work.taskId, decision.requestId)
+        assertNull(io.github.mangi.eta.ui.components.workDecision(work.record()))
+        assertEquals(1, calls)
+    }
+
+    @Test fun longJobStartsOnceAndPollsTheSameId() {
+        val actions = mutableListOf<String>()
+        val executor = AgentModelClient.ToolExecutor { call ->
+            assertEquals("terminal_job", call.name)
+            val parameters = JSONObject(call.argumentsJson)
+            actions += parameters.getString("action")
+            if (actions.size > 1) assertEquals("job1", parameters.getString("job_id"))
+            AgentModelClient.ToolResult(JSONObject().put("ok", true).put("job_id", "job1")
+                .put("running", actions.size < 3).put("exit_code", 0).put("output", "done").toString())
+        }
+        val args = JSONObject().put("command", "make").put("timeout_ms", 180000)
+        val result = TerminalRecovery.execute(AgentModelClient.ToolCall("long", "terminal", args.toString()), args, executor, true)
+        assertEquals(listOf("start", "wait", "wait", "read"), actions)
+        assertEquals("done", JSONObject(result.content).getString("output"))
+    }
+
+    @Test fun downloadRetriesAreLimitedToOneIsolatedTransfer() {
+        val command = "curl -fL -o /workspace/package.zip https://example.org/package.zip"
+        val checked = checkNotNull(TerminalRecovery.checkedDownload(command))
+        assertTrue(checked.contains("unzip -tqq"))
+        assertTrue(checked.indexOf("unzip") < checked.indexOf("mv -f"))
+        assertNull(TerminalRecovery.checkedDownload("$command && deploy"))
+        assertNull(TerminalRecovery.checkedDownload("curl -X POST https://example.org"))
+    }
+
     @Test fun unknownEffectsAllowJobObservationButNeverStartOrStop() {
         val store = WorkStore(temp.newFolder("job-observation"))
         store.configure(JSONObject().put("restricted", true))
@@ -238,7 +300,7 @@ class WorkCoreTest {
         WorkReview.reconcileStale(f.store)
         val resumed = WorkSession(WorkStore(f.store.directory), "chat", "resumed", "[[eta-task:${f.work.taskId}]] continue")
         resumed.attach(f.raw)
-        val result = resumed.wrap(f.raw).execute(AgentModelClient.ToolCall("blocked", "terminal", "{\"command\":\"echo unsafe\"}"))
+        val result = resumed.wrap(f.raw).execute(AgentModelClient.ToolCall("blocked", "terminal", "{\"command\":\"echo unsafe > output.txt\"}"))
         assertEquals("TOOL_OUTCOME_UNKNOWN", JSONObject(result.content).getString("code"))
         assertEquals(0, f.commandCalls)
     }

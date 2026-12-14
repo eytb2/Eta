@@ -27,7 +27,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class WorkDecision(
     val taskId: String, val requestId: String, val tool: String, val details: String,
-    val contract: String? = null,
+    val contract: String? = null, val verify: Boolean = false,
 )
 
 internal fun workDecision(task: JSONObject): WorkDecision? {
@@ -45,6 +45,11 @@ internal fun workDecision(task: JSONObject): WorkDecision? {
             if (request.has("approved_inputs")) return null
             WorkDecision(id, request.getString("operation_id"), request.optString("original_tool"),
                 task.optJSONObject("question")?.optString("message").orEmpty(), contract.toString())
+        }
+        "review", "blocked", "interrupted" -> {
+            val op = task.optJSONArray("operations")?.objects()?.firstOrNull { it.optString("state") == "unknown" }
+                ?: return null
+            WorkDecision(id, op.getString("id"), op.optString("tool"), op.optString("summary"), verify = true)
         }
         else -> null
     }
@@ -77,17 +82,22 @@ internal fun WorkDecisionSheet(decision: WorkDecision, onResume: (String, String
             if (submitted || !WorkActions.acquire(decision.taskId)) return
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    withContext(Dispatchers.IO) {
+                    val resume = withContext(Dispatchers.IO) {
                         val store = WorkStore.open(context)
-                        if (decision.contract == null) {
+                        if (decision.verify) {
+                            val task = WorkReview.confirmOutcome(store, decision.taskId, decision.requestId)
+                            task.optJSONArray("operations")?.objects()?.none { it.optString("state") == "unknown" } == true
+                        } else if (decision.contract == null) {
                             WorkReview.approve(store, decision.taskId, decision.requestId, allow, expectedPending = true)
+                            allow
                         } else {
                             WorkReview.submitMcpInput(store, decision.taskId, reply, decision.requestId)
+                            true
                         }
                     }
                     submitted = true
                     show = false
-                    if (allow) onResume(decision.taskId, context.getString(R.string.choice_resume))
+                    if (resume) onResume(decision.taskId, context.getString(if (decision.verify) R.string.outcome_resume else R.string.choice_resume))
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
@@ -130,12 +140,13 @@ internal fun WorkDecisionSheet(decision: WorkDecision, onResume: (String, String
                     }
                     WorkField(stringResource(R.string.choice_input, fields.keys().asSequence().joinToString()), reply, { reply = it })
                 } else {
-                    Text(stringResource(R.string.choice_limit), color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+                    Text(stringResource(if (decision.verify) R.string.outcome_hint else R.string.choice_limit), color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
                 }
                 if (error.isNotEmpty()) Text(error, color = StatusError)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (decision.contract == null) WorkButton(stringResource(R.string.choice_deny), !busy) { submit(false) }
-                    WorkButton(stringResource(if (decision.contract == null) R.string.choice_allow else R.string.ask_question_submit),
+                    if (decision.verify) WorkButton(stringResource(R.string.outcome_later), !busy) { show = false }
+                    else if (decision.contract == null) WorkButton(stringResource(R.string.choice_deny), !busy) { submit(false) }
+                    WorkButton(stringResource(if (decision.verify) R.string.outcome_confirm else if (decision.contract == null) R.string.choice_allow else R.string.ask_question_submit),
                         !busy) { submit(true) }
                 }
             }

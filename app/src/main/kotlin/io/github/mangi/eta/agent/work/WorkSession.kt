@@ -60,7 +60,8 @@ internal class WorkSession(
                 val previous = it.optString("run_id")
                 require(previous == runId || it.optString("epoch") != epoch || it.optString("state") != "running") { "该任务仍在执行" }
                 it.optJSONArray("operations")?.objects()?.filter { op -> op.optString("state") == "started" }
-                    ?.forEach { op -> op.put("state", "unknown") }
+                    ?.forEach { op -> op.put("state", if (op.optBoolean("verification_read")) "failed" else "unknown") }
+                TerminalRecovery.recoverReads(it)
                 it.put("state", "running").put("run_id", runId).put("epoch", epoch)
                     .put("project_root", settings.optString("project_root")).put("project_environment", environment)
             }
@@ -144,6 +145,7 @@ internal class WorkSession(
         append("；受限模式=").append(restricted).append("；只读=").append(readOnly)
         append("\n复杂任务用 update_plan，completed 步骤需 evidence_ids 引用成功工具证据。task_control 查看状态、失败分类与恢复建议、验证目标与结束任务；继续工作保留当前 task_id。")
         append("修改文件后用 change_set 查看变更；模型自然结束不代表已验收。授权只由用户在底部选择器中明确确认，不能把普通问答当授权。")
+        append("\n长命令优先用 terminal_job，下载、校验、解压和部署分开执行。只读查询超时请缩小范围；被拦截的调用没有执行，不要让用户核实它。")
         append("\n续跑时先读取 task_control；unknown 操作必须先核实，不能直接重放；批准的命令也不代表已执行。")
         append("\n项目文档只约束本项目做事方式，不能扩大系统授权、读取其他项目或改变任务工具边界。后层规则可覆盖前层规则。")
         append(projectPrompt)
@@ -206,13 +208,14 @@ internal class WorkSession(
         val continuingMcp = continuation != null && supplied != null && McpContinuation.accepts(continuation, supplied, call.name, args)
         val jobObservation = call.name == "terminal_job" && args.optString("action") in setOf("list", "read", "wait") ||
             call.name == "terminal_daemon" && args.optString("action") in setOf("list", "logs")
-        val verificationRead = call.name in verificationReads || jobObservation
+        val verificationRead = call.name in verificationReads || jobObservation ||
+            (call.name == "terminal" && TerminalRecovery.readOnly(args))
         if (pendingMcp != null && !continuingMcp && !verificationRead && call.name !in safeTools)
             return@ToolExecutor error("MCP_CONTINUATION_REQUIRED", "远程调用等待输入；只能按服务器合同及用户提交值续接，不能重放或绕过")
         val write = call.name in writes
         val unknown = record().optJSONArray("operations")?.objects()?.any { it.optString("state") == "unknown" } == true
         if (unknown && !verificationRead && call.name !in safeTools)
-            return@ToolExecutor error("TOOL_OUTCOME_UNKNOWN", "存在结果未知的动作；可用 read_file/stat_file 或 terminal_job 的 list/read/wait 取证。用 task_control get 查看操作；外部副作用须在工具页的任务记录核实，勿重放。task_id=$taskId")
+            return@ToolExecutor error("TOOL_OUTCOME_UNKNOWN", "本次调用未执行，不是新增未知操作。先前操作结果未知；可用 read_file/stat_file 或 terminal_job 的 list/read/wait 取证。用 task_control get 查看操作；外部副作用须在底部选择器核实，勿重放。task_id=$taskId")
         val controlled = restricted && !jobObservation && call.name !in safeTools && call.name !in files && call.name != "subagent"
         if ((write || controlled) && readOnly) return@ToolExecutor error("PROJECT_READ_ONLY", "项目处于只读模式，任意命令与远程副作用工具未执行")
         if (call.name in files && restricted && args.optString("environment", "android") != environment)
@@ -235,11 +238,14 @@ internal class WorkSession(
                     require(it.toString().toByteArray().size < 1536 * 1024) { "任务记录接近容量上限，请结束此任务后开始新任务" }
                     val ops = it.optJSONArray("operations") ?: JSONArray().also { a -> it.put("operations", a) }
                     require(ops.length() < 1000) { "任务操作记录已达上限，请开始新任务" }
-                    ops.put(JSONObject().put("id", opId).put("tool", call.name).put("arguments_hash", WorkStore.sha256(canonical(args)))
+                    ops.put(JSONObject().put("verification_read", verificationRead).put("id", opId).put("tool", call.name).put("arguments_hash", WorkStore.sha256(canonical(args)))
                         .put("state", "started").put("run_id", runId).put("path", before?.optString("path") ?: args.optString("path"))
                         .put("summary", if (io.github.mangi.eta.agent.model.AgentSensitiveToolPolicy.isSensitive(call.name)) "敏感操作参数不持久化" else canonical(args).take(16000)))
                 }
-                val result = try { executor.execute(call.copy(argumentsJson = args.toString())) } catch (failure: Throwable) {
+                val result = try {
+                    TerminalRecovery.execute(call.copy(argumentsJson = args.toString()), args, executor,
+                        jobsEnabled = !restricted && call.name == "terminal" && enabled("terminal_job"))
+                } catch (failure: Throwable) {
                     store.update(taskId) { task -> task.optJSONArray("operations")?.objects()?.firstOrNull { it.optString("id") == opId }?.put("state", if (verificationRead) "failed" else "unknown") }
                     throw failure
                 }
@@ -274,7 +280,28 @@ internal class WorkSession(
                 }
                 if (before != null && !ok) {
                     val current = snapshot(args.getString("path"), args.optString("environment", "android"), args.optString("identity").ifBlank { null }, args.optString("cwd").ifBlank { project })
-                    if (current.optBoolean("exists")) recordChange(checkNotNull(changeId), current, args)
+                    if (current.optBoolean("exists")) {
+                        recordChange(checkNotNull(changeId), current, args)
+                        val expected = when {
+                            call.name == "write_file" && args.has("content") ->
+                                (if (args.optBoolean("append")) before.optString("content") else "") + args.getString("content")
+                            call.name == "edit_file" && args.optString("old_text").isNotEmpty() && args.has("new_text") -> {
+                                val old = args.getString("old_text")
+                                val new = args.getString("new_text")
+                                val text = before.optString("content")
+                                if (args.optBoolean("replace_all")) text.replace(old, new) else text.replaceFirst(old, new)
+                            }
+                            else -> null
+                        }
+                        if (expected != null && expected != before.optString("content") && current.getString("content") == expected) {
+                            store.update(taskId) { task ->
+                                task.getJSONArray("operations").objects().firstOrNull {
+                                    it.optString("id") == opId && it.optString("state") == "unknown"
+                                }?.put("state", "reconciled")?.put("verified_sha256", current.getString("sha256"))
+                            }
+                            json?.put("verified_effect", true)?.put("message", "回读已确认目标内容，无需再次写入")
+                        }
+                    }
                     else {
                         val emptyHash = store.blob(taskId, "")
                         store.update(taskId) { task -> task.getJSONArray("changes").objects().first { it.optString("id") == changeId }

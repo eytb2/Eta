@@ -279,7 +279,7 @@ internal fun WorkCenterContent(
                     Text("等待用户输入", color = colors.primary)
                     SelectionContainer { Text(question.toString(2), color = colors.onSurface) }
                 }
-                workDecision(task)?.let { WorkDecisionSheet(it, { id, message ->
+                workDecision(task)?.takeUnless { it.verify }?.let { WorkDecisionSheet(it, { id, message ->
                     onResume(id, message)
                     onDismiss()
                 }, autoOpen = false) }
@@ -311,7 +311,7 @@ internal fun WorkCenterContent(
                 }
                 diff?.let { SelectionContainer { Text(it, color = colors.onSurface, fontFamily = FontFamily.Monospace) } }
                 WorkField("补充说明/问题回答（可留空继续）", reply, { reply = it })
-                WorkButton("继续原任务", workDecision(task) == null && !busy && !active && task.optString("state") !in setOf("completed", "corrupt")) {
+                WorkButton("继续原任务", workDecision(task)?.verify != false && !busy && !active && task.optString("state") !in setOf("completed", "corrupt")) {
                     resumeTask(task, reply)
                 }
                 WorkButton("人工验收完成", !busy && !active) { action { WorkReview.acceptTask(store, task.getString("id")) } }

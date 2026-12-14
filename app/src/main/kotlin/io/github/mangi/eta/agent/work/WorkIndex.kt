@@ -28,11 +28,12 @@ internal class WorkIndex(private val store: WorkStore) {
                 val task = readRecord(id) ?: return@mapNotNull null
                 val brief = JSONObject().put("id", id).put("state", task.optString("state"))
                     .put("goal", task.optString("goal").take(32_000)).put("updated_at", task.optLong("updated_at"))
+                val summary = WorkDiagnostics.summarize(task)
                 brief.put("conversation", task.optString("conversation"))
-                    .put("has_choice", task.optString("state") == "awaiting_approval" ||
+                    .put("has_choice", summary.unknown > 0 || task.optString("state") == "awaiting_approval" ||
                         task.optString("state") == "awaiting_input" && task.has("pending_mcp"))
                 val steps = AgentPlanTool.parse(JSONObject().put("plan", task.optJSONArray("steps")))?.plan.orEmpty()
-                Row(brief, WorkDiagnostics.summarize(task), steps).also { cache[id] = Entry(stamp, it) }
+                Row(brief, summary, steps).also { cache[id] = Entry(stamp, it) }
             }
         }.sortedByDescending { it.item.optLong("updated_at") }
     }
@@ -45,6 +46,7 @@ internal class WorkIndex(private val store: WorkStore) {
         } catch (_: Exception) {
             return JSONObject().put("id", id).put("goal", "任务记录损坏，原文件已保留").put("state", "corrupt")
         } ?: return null
+        TerminalRecovery.recoverReads(task)
         return task
     }
 }

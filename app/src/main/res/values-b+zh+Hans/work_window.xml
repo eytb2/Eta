@@ -23,4 +23,8 @@
     <string name="choice_allow">允许一次并继续</string>
     <string name="choice_input">补充输入（JSON） · %1$s</string>
     <string name="choice_resume">请按本次选择继续，不要重复其他操作。</string>
+    <string name="outcome_hint">操作结果未知，请先检查实际状态。全部核实后继续原任务，不会自动重放命令。</string>
+    <string name="outcome_later">稍后核实</string>
+    <string name="outcome_confirm">我已核实</string>
+    <string name="outcome_resume">我已核实，请先检查现状再继续原任务，不要重放该操作。</string>
 </resources>
