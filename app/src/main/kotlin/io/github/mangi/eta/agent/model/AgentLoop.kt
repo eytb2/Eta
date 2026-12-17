@@ -283,10 +283,11 @@ internal class AgentLoop(
                                     }
                                 },
                                 discardAttemptReasoning = { accumulatedReasoning.setLength(reasoningLengthBeforeRound) },
-                            ).also { response ->
-                                rejectContentFilter(response.response)
-                                if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(response.response)
-                            }
+                                validateResponse = { candidate ->
+                                    rejectContentFilter(candidate)
+                                    if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(candidate)
+                                },
+                            )
                             return@overflowLoop response
                         } catch (failure: AgentModelFailure) {
                             if (failure.code != "CONTEXT_OVERFLOW" || !purpose.allowsTools || overflowRetried ||
@@ -578,7 +579,7 @@ internal class AgentLoop(
                 )
             else -> AgentModelFailure(
                 "MODEL_EMPTY_RESPONSE",
-                false,
+                true,
                 AppStrings.get(
                     R.string.loop_err_empty_model_response,
                     "模型未返回正文或工具调用，请检查服务商状态。",

@@ -1029,7 +1029,13 @@ class AgentModelClientLoopTest {
     }
 
     @Test
-    fun retryPreservesToolResultsAndImagesWithoutReplayingToolsOrFailedReasoning() {
+    fun emptyResponsePreservesCompletedTools() = verifyRetryPreservesTools(emptyResponse = true)
+
+    @Test
+    fun retryPreservesToolResultsAndImagesWithoutReplayingToolsOrFailedReasoning() =
+        verifyRetryPreservesTools(emptyResponse = false)
+
+    private fun verifyRetryPreservesTools(emptyResponse: Boolean) {
         val requests = mutableListOf<List<AgentMessage>>()
         val sessions = mutableListOf<String>()
         val events = mutableListOf<AgentEvent>()
@@ -1055,7 +1061,8 @@ class AgentModelClientLoopTest {
                         onEvent(ProviderEvent.BlockDelta(AssistantBlockKind.THINKING, 0, "失败的思考"))
                         onEvent(ProviderEvent.BlockDelta(AssistantBlockKind.TEXT, 1, "半截回答"))
                         onEvent(ProviderEvent.BlockDelta(AssistantBlockKind.TOOL_CALL, 2, "半截参数"))
-                        throw java.net.SocketTimeoutException("timeout")
+                        if (!emptyResponse) throw java.net.SocketTimeoutException("timeout")
+                        ProviderResponse(assistant(content = "", finishReason = "stop", reasoning = "失败的思考"))
                     }
                     else -> ProviderResponse(assistant(content = "完成", finishReason = "stop", reasoning = "观察成功"))
                 }

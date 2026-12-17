@@ -18,6 +18,7 @@ internal class AgentModelRetry(
         controller: AgentRunController,
         onEvent: (AgentEvent) -> Unit,
         onProviderEvent: (Int, ProviderEvent) -> Unit,
+        validateResponse: (ProviderResponse) -> Unit = {},
         discardAttemptReasoning: () -> Unit,
     ): Result {
         var round = initialRound
@@ -37,6 +38,7 @@ internal class AgentModelRetry(
                         throw failure
                     }
                 }
+                validateResponse(response)
                 return Result(round, response)
             } catch (failure: Exception) {
                 controller.throwIfCancelled()

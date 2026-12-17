@@ -36,7 +36,7 @@ internal class AgentModelFailure(
             } catch (_: org.json.JSONException) {
                 null
             }
-            authenticationFailure(error)?.let { return it }
+            specificProviderFailure(error)?.let { return it }
             if (isContextOverflow(error)) return AgentModelFailure(
                 "CONTEXT_OVERFLOW",
                 false,
@@ -78,7 +78,7 @@ internal class AgentModelFailure(
         }
 
         fun stream(error: JSONObject, message: String): AgentModelFailure {
-            authenticationFailure(error)?.let { return it }
+            specificProviderFailure(error)?.let { return it }
             if (isContextOverflow(error)) return AgentModelFailure(
                 "CONTEXT_OVERFLOW",
                 false,
@@ -168,8 +168,16 @@ internal class AgentModelFailure(
                 (message.contains("exceeds the maximum") && message.contains("input tokens"))
         }
 
-        private fun authenticationFailure(error: JSONObject?): AgentModelFailure? {
+        private fun specificProviderFailure(error: JSONObject?): AgentModelFailure? {
             if (error == null) return null
+            if (error.optString("code") == "qoder_login_expired" ||
+                error.optString("message").contains("Qoder upstream error (105)", ignoreCase = true)
+            ) return AgentModelFailure("PROVIDER_AUTH_FAILED", false, "Qoder 登录已过期，请重新登录或更新代理的访问令牌。")
+            if (error.optString("code") == "empty_response") return AgentModelFailure(
+                "MODEL_EMPTY_RESPONSE",
+                true,
+                AppStrings.get(R.string.loop_err_empty_model_response, "模型未返回正文或工具调用，请检查服务商状态。"),
+            )
             val details = error.optJSONArray("details")
             val invalidKey = (0 until (details?.length() ?: 0)).any { index ->
                 details?.optJSONObject(index)?.optString("reason") in invalidApiKeyReasons

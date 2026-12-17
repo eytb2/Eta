@@ -18,6 +18,22 @@ import org.junit.Test
 
 class AgentModelRetryTest {
     @Test
+    fun proxyEmptyResponsesCanRetryButExpiredLoginRequiresAuthentication() {
+        val empty = JSONObject().put("type", "api_error").put("code", "empty_response")
+        val stream = AgentModelFailure.stream(empty, "SSE error")
+        assertEquals("MODEL_EMPTY_RESPONSE", stream.code)
+        assertTrue(stream.retryable)
+        val http = AgentModelFailure.http(502, JSONObject().put("error", empty).toString())
+        assertEquals(stream.code, http.code)
+        assertTrue(http.retryable)
+        val expired = JSONObject().put("type", "api_error")
+            .put("message", "upstream unavailable: Qoder upstream error (105): Login expired")
+        val failure = AgentModelFailure.stream(expired, "SSE error")
+        assertEquals("PROVIDER_AUTH_FAILED", failure.code)
+        assertFalse(failure.retryable)
+    }
+
+    @Test
     fun retriesAreBoundedAndBackoffIsPerModelRound() {
         val delays = mutableListOf<Long>()
         val retry = AgentModelRetry { _, delay -> delays += delay }
